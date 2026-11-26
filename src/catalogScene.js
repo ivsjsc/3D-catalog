@@ -13,7 +13,7 @@ const SLAB_WIDTH = 7.2;
 const SLAB_DEPTH = 4.6;
 const SLAB_THICKNESS = 0.28;
 const SLAB_CENTER_Y = 0.18;
-const CARD_Y = SLAB_CENTER_Y + SLAB_THICKNESS / 2 + 0.035;
+const CARD_Y = SLAB_CENTER_Y + SLAB_THICKNESS / 2 + 0.012;
 const NORMAL_X = 0.7;
 const COMPARE_LEFT_X = -3.9;
 const COMPARE_RIGHT_X = 3.9;
@@ -23,10 +23,11 @@ function easeInOutCubic(value) {
 }
 
 export class CatalogScene {
-  constructor(host, materials, assets, initialMaterial, initialScene) {
+  constructor(host, materials, getAsset, initialMaterial, initialScene, sceneTextures = {}) {
     this.host = host;
     this.materials = materials;
-    this.assets = new Map(assets.map((asset, index) => [materials[index].id, asset]));
+    this.getAsset = getAsset;
+    this.sceneTextures = sceneTextures;
     this.currentMaterial = initialMaterial;
     this.currentScene = initialScene;
     this.compareMode = false;
@@ -37,7 +38,7 @@ export class CatalogScene {
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    this.renderer.setSize(host.clientWidth, host.clientHeight);
+    this.renderer.setSize(host.clientWidth, host.clientHeight, false);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.12;
@@ -50,16 +51,17 @@ export class CatalogScene {
     this.scene.background = new THREE.Color("#e8e3d9");
     this.scene.fog = new THREE.Fog("#e8e3d9", 22, 42);
 
+    this.viewportClass = this.getViewportClass();
     this.camera = new THREE.PerspectiveCamera(38, host.clientWidth / host.clientHeight, 0.1, 100);
     this.camera.position.copy(this.getNormalCameraPosition());
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.target.set(-0.15, 0.25, 0.15);
+    this.controls.target.copy(this.getNormalTarget());
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.065;
     this.controls.enablePan = false;
     this.controls.minDistance = 8;
-    this.controls.maxDistance = 32;
+    this.controls.maxDistance = 55;
     this.controls.minPolarAngle = 0.3;
     this.controls.maxPolarAngle = 1.2;
     this.controls.minAzimuthAngle = -1.15;
@@ -101,7 +103,10 @@ export class CatalogScene {
   }
 
   setupLights() {
-    const hemisphere = new THREE.HemisphereLight("#fffaf0", "#8c8b80", 2.1);
+    const ambient = new THREE.AmbientLight("#fff7ea", 0.72);
+    this.scene.add(ambient);
+
+    const hemisphere = new THREE.HemisphereLight("#fffaf0", "#8c8b80", 1.35);
     this.scene.add(hemisphere);
 
     const key = new THREE.DirectionalLight("#fff0d8", 3.4);
@@ -217,14 +222,18 @@ export class CatalogScene {
     shadow.position.y = 0.004;
     group.add(shadow);
 
-    const slabMaterial = new THREE.MeshStandardMaterial({
+    const asset = this.getAsset(material.id);
+    const slabMaterial = new THREE.MeshPhysicalMaterial({
       color: "#ffffff",
-      map: this.assets.get(material.id).map,
-      bumpMap: this.assets.get(material.id).bump,
+      map: asset.map,
+      bumpMap: asset.bump,
       bumpScale: material.bumpScale,
       roughness: material.roughness,
       metalness: 0,
-      envMapIntensity: 0.55,
+      clearcoat: material.clearcoat ?? 0.12,
+      clearcoatRoughness: material.roughness < 0.2 ? 0.06 : 0.32,
+      ior: 1.46,
+      envMapIntensity: material.roughness < 0.2 ? 0.95 : 0.62,
     });
     const slab = new THREE.Mesh(
       new RoundedBoxGeometry(SLAB_WIDTH, SLAB_THICKNESS, SLAB_DEPTH, 5, 0.065),
@@ -252,13 +261,14 @@ export class CatalogScene {
       envMapIntensity: 0.7,
     });
     const acrylic = new THREE.Mesh(
-      new RoundedBoxGeometry(7.04, 0.035, 4.42, 4, 0.075),
+      new RoundedBoxGeometry(7.04, 0.02, 4.42, 4, 0.075),
       acrylicMaterial,
     );
     acrylic.castShadow = true;
     cardGroup.add(acrylic);
 
-    const overlayTexture = createSceneOverlay(sceneKind, this.renderer.capabilities.getMaxAnisotropy());
+    const overlayTexture = this.sceneTextures[sceneKind]
+      ?? createSceneOverlay(sceneKind, this.renderer.capabilities.getMaxAnisotropy());
     const overlayMaterial = new THREE.MeshStandardMaterial({
       map: overlayTexture,
       transparent: true,
@@ -274,7 +284,7 @@ export class CatalogScene {
     });
     const overlay = new THREE.Mesh(new THREE.PlaneGeometry(6.94, 4.32), overlayMaterial);
     overlay.rotation.x = -Math.PI / 2;
-    overlay.position.y = 0.023;
+    overlay.position.y = 0.012;
     overlay.castShadow = true;
     overlay.renderOrder = 3;
     overlay.customDepthMaterial = new THREE.MeshDepthMaterial({
@@ -283,14 +293,6 @@ export class CatalogScene {
       alphaTest: 0.08,
     });
     cardGroup.add(overlay);
-
-    const edgeGeometry = new THREE.EdgesGeometry(new THREE.BoxGeometry(7.04, 0.035, 4.42));
-    const edge = new THREE.LineSegments(
-      edgeGeometry,
-      new THREE.LineBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.38 }),
-    );
-    edge.renderOrder = 4;
-    cardGroup.add(edge);
 
     const labelMaterial = new THREE.MeshBasicMaterial({
       map: createLabelTexture(material.name, `${material.code}  /  ${labelMode.toUpperCase()}`),
@@ -318,22 +320,44 @@ export class CatalogScene {
     };
   }
 
-  getNormalCameraPosition() {
+  getViewportClass() {
     const aspect = this.host.clientWidth / Math.max(1, this.host.clientHeight);
-    return aspect < 0.8 ? new THREE.Vector3(13.5, 13.5, 17.5) : new THREE.Vector3(9.2, 8.4, 10.8);
+    if (aspect < 0.8) return "portrait";
+    if (aspect < 1.2) return "compact";
+    return "wide";
+  }
+
+  getNormalCameraPosition() {
+    return this.viewportClass === "portrait"
+      ? new THREE.Vector3(17, 17, 23)
+      : new THREE.Vector3(7.4, 10.8, 8.6);
+  }
+
+  getNormalTarget() {
+    return this.viewportClass === "portrait"
+      ? new THREE.Vector3(-1.2, 0.25, 0.15)
+      : new THREE.Vector3(-0.35, 0.25, 0.25);
   }
 
   getCompareCameraPosition() {
-    const aspect = this.host.clientWidth / Math.max(1, this.host.clientHeight);
-    return aspect < 0.8 ? new THREE.Vector3(17.5, 16.5, 25) : new THREE.Vector3(12.4, 10.7, 15.6);
+    return this.viewportClass === "portrait"
+      ? new THREE.Vector3(24, 23, 35)
+      : new THREE.Vector3(12.4, 10.7, 15.6);
+  }
+
+  getCompareTarget() {
+    return new THREE.Vector3(0, 0.25, 0.2);
   }
 
   applyMaterial(assembly, material) {
-    const asset = this.assets.get(material.id);
+    const asset = this.getAsset(material.id);
     assembly.slabMaterial.map = asset.map;
     assembly.slabMaterial.bumpMap = asset.bump;
     assembly.slabMaterial.roughness = material.roughness;
     assembly.slabMaterial.bumpScale = material.bumpScale;
+    assembly.slabMaterial.clearcoat = material.clearcoat ?? 0.12;
+    assembly.slabMaterial.clearcoatRoughness = material.roughness < 0.2 ? 0.06 : 0.32;
+    assembly.slabMaterial.envMapIntensity = material.roughness < 0.2 ? 0.95 : 0.62;
     assembly.slabMaterial.needsUpdate = true;
     assembly.material = material;
 
@@ -345,7 +369,8 @@ export class CatalogScene {
   }
 
   applyScene(assembly, sceneKind) {
-    const texture = createSceneOverlay(sceneKind, this.renderer.capabilities.getMaxAnisotropy());
+    const texture = this.sceneTextures[sceneKind]
+      ?? createSceneOverlay(sceneKind, this.renderer.capabilities.getMaxAnisotropy());
     assembly.overlayMaterial.map?.dispose();
     assembly.overlayMaterial.map = texture;
     assembly.overlayMaterial.needsUpdate = true;
@@ -382,6 +407,9 @@ export class CatalogScene {
     const cards = this.compareMode
       ? [this.mainAssembly.cardGroup, this.compareAssembly.cardGroup]
       : [this.mainAssembly.cardGroup];
+    const slabs = this.compareMode
+      ? [this.mainAssembly.slab, this.compareAssembly.slab]
+      : [this.mainAssembly.slab];
     if (!animate || this.reducedMotion) {
       callback();
       return;
@@ -393,6 +421,7 @@ export class CatalogScene {
       swapped: false,
       direction,
       cards,
+      slabs,
     };
   }
 
@@ -441,17 +470,27 @@ export class CatalogScene {
       from: this.camera.position.clone(),
       to: this.compareMode ? this.getCompareCameraPosition() : this.getNormalCameraPosition(),
       targetFrom: this.controls.target.clone(),
-      targetTo: this.compareMode ? new THREE.Vector3(0, 0.25, 0.2) : new THREE.Vector3(-0.15, 0.25, 0.15),
+      targetTo: this.compareMode ? this.getCompareTarget() : this.getNormalTarget(),
     };
     return this.compareMode;
   }
 
   exportImage(material) {
+    const size = this.renderer.getSize(new THREE.Vector2());
+    const previousRatio = this.renderer.getPixelRatio();
+    const exportRatio = Math.min(3, Math.max(2, window.devicePixelRatio || 1));
+    this.renderer.setPixelRatio(exportRatio);
+    this.renderer.setSize(size.x, size.y, false);
     this.renderer.render(this.scene, this.camera);
+
     const link = document.createElement("a");
-    link.download = `Atelier-${material.name.toLowerCase().replaceAll(" ", "-")}.png`;
+    link.download = `Atelier-${material.code}.png`;
     link.href = this.renderer.domElement.toDataURL("image/png");
     link.click();
+
+    this.renderer.setPixelRatio(previousRatio);
+    this.renderer.setSize(size.x, size.y, false);
+    this.renderer.render(this.scene, this.camera);
   }
 
   updateTransition(now) {
@@ -462,9 +501,14 @@ export class CatalogScene {
 
     transition.cards.forEach((card) => {
       card.position.x = wave * 0.72 * transition.direction;
-      card.position.y = CARD_Y + wave * 0.18;
-      card.position.z = -wave * 0.16;
+      card.position.y = CARD_Y + wave * 0.28;
+      card.position.z = -wave * 0.22;
       card.rotation.z = wave * 0.018 * transition.direction;
+    });
+    transition.slabs.forEach((slab) => {
+      slab.position.x = wave * 0.3 * transition.direction;
+      slab.position.z = -wave * 0.08;
+      slab.rotation.y = wave * 0.012 * transition.direction;
     });
     this.mainAssembly.overlayMaterial.opacity = 0.96 - wave * 0.36;
     this.mainAssembly.acrylicMaterial.opacity = 0.13 - wave * 0.055;
@@ -481,6 +525,10 @@ export class CatalogScene {
       transition.cards.forEach((card) => {
         card.position.set(0, CARD_Y, 0);
         card.rotation.z = 0;
+      });
+      transition.slabs.forEach((slab) => {
+        slab.position.set(0, SLAB_CENTER_Y, 0);
+        slab.rotation.y = 0;
       });
       this.mainAssembly.overlayMaterial.opacity = 0.96;
       this.mainAssembly.acrylicMaterial.opacity = 0.13;
@@ -516,10 +564,18 @@ export class CatalogScene {
   resize() {
     const width = this.host.clientWidth;
     const height = Math.max(1, this.host.clientHeight);
+    const nextViewportClass = this.getViewportClass();
+    if (nextViewportClass !== this.viewportClass) {
+      this.viewportClass = nextViewportClass;
+      this.cameraTween = null;
+      this.camera.position.copy(this.compareMode ? this.getCompareCameraPosition() : this.getNormalCameraPosition());
+      this.controls.target.copy(this.compareMode ? this.getCompareTarget() : this.getNormalTarget());
+      this.controls.update();
+    }
     this.camera.aspect = width / height;
     this.camera.fov = this.camera.aspect < 0.8 ? 47 : this.camera.aspect < 1.2 ? 42 : 38;
     this.camera.updateProjectionMatrix();
-    this.renderer.setSize(width, height);
+    this.renderer.setSize(width, height, false);
   }
 
   animate(now) {
