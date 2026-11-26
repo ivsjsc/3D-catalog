@@ -255,6 +255,12 @@ button:focus-visible {
   transform: translateY(-1px);
 }
 
+.tool-button:disabled {
+  cursor: wait;
+  opacity: 0.55;
+  transform: none;
+}
+
 .tool-button.active {
   color: #fff;
   background: var(--ink);
@@ -492,6 +498,15 @@ button:focus-visible {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 7px;
+}
+
+.swatch-list::-webkit-scrollbar {
+  height: 4px;
+}
+
+.swatch-list::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(37, 50, 43, 0.2);
 }
 
 .swatch {
