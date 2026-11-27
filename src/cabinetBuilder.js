@@ -30,17 +30,18 @@ function createSurfaceMaterial(assets, decal = false) {
   });
 }
 
-function addMesh(parent, geometry, material, position = [0, 0, 0]) {
+function addMesh(parent, geometry, material, position = [0, 0, 0], cutoutZone = null) {
   const mesh = new THREE.Mesh(prepareGeometry(geometry), material);
   mesh.position.set(...position);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
+  if (cutoutZone) mesh.userData.cutoutZone = cutoutZone;
   parent.add(mesh);
   return mesh;
 }
 
-function addBox(parent, size, material, position = [0, 0, 0]) {
-  return addMesh(parent, new THREE.BoxGeometry(...size), material, position);
+function addBox(parent, size, material, position = [0, 0, 0], cutoutZone = null) {
+  return addMesh(parent, new THREE.BoxGeometry(...size), material, position, cutoutZone);
 }
 
 function roundedRectangleShape(width, height, radius) {
@@ -120,7 +121,7 @@ export class CabinetModel {
   }
 
   addDoor(parent, width, height, position, rotationY = 0) {
-    const door = addMesh(parent, createDoorGeometry(width, height), this.surfaceMaterial, position);
+    const door = addMesh(parent, createDoorGeometry(width, height), this.surfaceMaterial, position, "cabinet");
     door.rotation.y = rotationY;
     door.updateWorldMatrix(true, false);
 
@@ -134,6 +135,7 @@ export class CabinetModel {
     ));
     const decal = new THREE.Mesh(geometry, this.decalMaterial);
     decal.name = "SurfaceDecal";
+    decal.userData.cutoutZone = "cabinet";
     decal.renderOrder = 2;
     this.group.add(decal);
     this.decals.push(decal);
@@ -150,10 +152,10 @@ export class CabinetModel {
   addCarcass(parent, width, height, depth, position) {
     const [x, y, z] = position;
     const thickness = 0.065;
-    addBox(parent, [thickness, height, depth], this.surfaceMaterial, [x - width / 2 + thickness / 2, y, z]);
-    addBox(parent, [thickness, height, depth], this.surfaceMaterial, [x + width / 2 - thickness / 2, y, z]);
-    addBox(parent, [width - thickness * 2, thickness, depth], this.surfaceMaterial, [x, y - height / 2 + thickness / 2, z]);
-    addBox(parent, [width - thickness * 2, thickness, depth], this.surfaceMaterial, [x, y + height / 2 - thickness / 2, z]);
+    addBox(parent, [thickness, height, depth], this.surfaceMaterial, [x - width / 2 + thickness / 2, y, z], "cabinet");
+    addBox(parent, [thickness, height, depth], this.surfaceMaterial, [x + width / 2 - thickness / 2, y, z], "cabinet");
+    addBox(parent, [width - thickness * 2, thickness, depth], this.surfaceMaterial, [x, y - height / 2 + thickness / 2, z], "cabinet");
+    addBox(parent, [width - thickness * 2, thickness, depth], this.surfaceMaterial, [x, y + height / 2 - thickness / 2, z], "cabinet");
     addBox(parent, [width - thickness * 2, height - thickness * 2, 0.045], this.hardware.interior, [x, y, z - depth / 2 + 0.025]);
   }
 
@@ -190,7 +192,7 @@ export class CabinetModel {
     addBox(group, [1.18, 0.09, 1.14], this.hardware.darkMetal, [-3.36, 2.91, -0.03]);
 
     for (const x of [-1.75, 1.72]) {
-      addBox(group, [1.34, 0.76, 0.48], this.surfaceMaterial, [x, 2.43, -0.3]);
+      addBox(group, [1.34, 0.76, 0.48], this.surfaceMaterial, [x, 2.43, -0.3], "cabinet");
       this.addDoor(group, 1.23, 0.65, [x, 2.43, -0.025]);
       this.addHandle(group, [x + 0.39, 2.1, 0.045]);
     }
@@ -251,7 +253,7 @@ export class CabinetModel {
         this.hardware.brass,
       );
     }
-    addBox(group, [5.62, 0.1, 1.12], this.surfaceMaterial, [0, 3.09, 0]);
+    addBox(group, [5.62, 0.1, 1.12], this.surfaceMaterial, [0, 3.09, 0], "cabinet");
   }
 
   applyMaterial(material) {

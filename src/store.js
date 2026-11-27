@@ -8,7 +8,7 @@ function validateEntry(key, value) {
     && (typeof value !== "string" || value.length === 0)) {
     throw new Error(`${key} must be a non-empty id`);
   }
-  if ((key === "compareMode" || key === "clientMode") && typeof value !== "boolean") {
+  if ((key === "compareMode" || key === "clientMode" || key === "dieCutMode") && typeof value !== "boolean") {
     throw new Error(`${key} must be a boolean`);
   }
 }

@@ -3,6 +3,7 @@ import { CatalogScene } from "./catalogScene.js";
 import { MATERIALS, createMaterialThumbnail } from "./textures.js";
 import { MaterialAssetManager } from "./assetManager.js";
 import { createCatalogStore } from "./store.js";
+import { createUiVisibilityStore } from "./uiVisibility.js";
 import { releasePendingDownloads } from "./snapshotExporter.js";
 import {
   CHANNELS,
@@ -13,6 +14,14 @@ import {
   getSwatchLabel,
   isCustomWallColorValid,
 } from "./materialChannels.js";
+import {
+  CUTOUT_ZONES,
+  MIN_SLAB_SCALE,
+  MAX_SLAB_SCALE,
+  createDieCutStudioStore,
+  getGrainLabel,
+  resolveAnySwatch,
+} from "./dieCutStudio.js";
 
 const app = document.querySelector("#app");
 const loading = document.querySelector("#loading");
@@ -28,6 +37,18 @@ const icons = {
   exit: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>`,
   orbit: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 13.6-5.7L20 8.5M20 4v4.5h-4.5"/><path d="M20 12a8 8 0 0 1-13.6 5.7L4 15.5M4 20v-4.5h4.5"/></svg>`,
   check: `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8 3 3 6-6"/></svg>`,
+  layers: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 16 9 5 9-5"/></svg>`,
+  eye: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.8"/></svg>`,
+  eyeOff: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 6.2A10.7 10.7 0 0 1 12 6c6.5 0 10 6 10 6a17.3 17.3 0 0 1-3.2 4.1"/><path d="M6.6 6.6C4 8.4 2 12 2 12s3.5 6 10 6c1.5 0 2.9-.3 4.1-.8"/></svg>`,
+  chevronDown: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`,
+  chevronUp: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>`,
+  diecut: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M8 9h8v6H8z" stroke-dasharray="2.5 2"/><path d="m14 15 5 5"/></svg>`,
+  moveReset: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18"/><path d="m9 6 3-3 3 3m-6 12 3 3 3-3M6 9l-3 3 3 3m12-6 3 3-3 3"/></svg>`,
+  rotateGrain: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.6-4.5L4 8.5"/><path d="M4 4v4.5h4.5"/><rect x="8" y="11" width="8" height="9" rx="1.5"/><path d="M12 11v9"/></svg>`,
+  splitZone: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M12 3v18"/><path d="m9 10-2 2 2 2m6-4 2 2-2 2"/></svg>`,
+  splitHorizontal: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 12h18"/><path d="m10 9 2-2 2 2m-4 6 2 2 2-2"/></svg>`,
+  lockClosed: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`,
+  lockOpen: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.4-2"/></svg>`,
 };
 
 app.innerHTML = `
@@ -42,20 +63,132 @@ app.innerHTML = `
           <div class="brand-subtitle">True 3D Material Studio</div>
         </div>
       </div>
-      <div class="live-status" id="live-status"><span class="live-dot"></span><span id="live-status-text">Live PBR preview</span></div>
+      <div class="topbar-right">
+        <div class="studio-mode-switch" id="studio-mode-switch" role="group" aria-label="Chế độ xem Studio">
+          <button class="studio-mode-btn active" data-studio-mode="orbit" type="button" aria-pressed="true">3D Phối cảnh</button>
+          <button class="studio-mode-btn" data-studio-mode="diecut" type="button" aria-pressed="false" title="Chế độ Ướm Tấm Mẫu MDF (D)">
+            ${icons.diecut}<span>Ướm Tấm Mẫu</span>
+          </button>
+        </div>
+        <div class="live-status" id="live-status"><span class="live-dot"></span><span id="live-status-text">Live PBR preview</span></div>
+        <div class="hud-controls" id="hud-controls">
+          <div class="hud-popover-anchor" id="hud-popover-anchor">
+            <button class="hud-pill-btn" id="hud-menu-btn" type="button" aria-expanded="false" aria-controls="hud-popover">
+              ${icons.layers}<span>Giao diện</span>
+            </button>
+            <div class="hud-popover" id="hud-popover" role="dialog" aria-label="Tùy chỉnh hiển thị giao diện">
+              <div class="hud-popover-header">
+                <span>Hiển thị HUD</span>
+                <button class="hud-reset-btn" id="hud-reset-btn" type="button">Hiện tất cả</button>
+              </div>
+              <div class="hud-switch-list">
+                <label class="hud-switch-row">
+                  <span class="hud-switch-text">
+                    <strong>Thông tin vật liệu</strong>
+                    <small>Góc trái</small>
+                  </span>
+                  <input type="checkbox" class="hud-switch-input" data-hud-key="showMaterialInfo" checked />
+                  <span class="hud-switch-track" aria-hidden="true"></span>
+                </label>
+                <label class="hud-switch-row">
+                  <span class="hud-switch-text">
+                    <strong>Thanh công cụ góc nhìn</strong>
+                    <small>Cạnh phải</small>
+                  </span>
+                  <input type="checkbox" class="hud-switch-input" data-hud-key="showViewportTools" checked />
+                  <span class="hud-switch-track" aria-hidden="true"></span>
+                </label>
+                <label class="hud-switch-row">
+                  <span class="hud-switch-text">
+                    <strong>Bảng chọn vật liệu</strong>
+                    <small>Cạnh dưới</small>
+                  </span>
+                  <input type="checkbox" class="hud-switch-input" data-hud-key="showMaterialDock" checked />
+                  <span class="hud-switch-track" aria-hidden="true"></span>
+                </label>
+                <label class="hud-switch-row">
+                  <span class="hud-switch-text">
+                    <strong>Nhãn trạng thái PBR</strong>
+                    <small>Góc phải</small>
+                  </span>
+                  <input type="checkbox" class="hud-switch-input" data-hud-key="showStatusBadge" checked />
+                  <span class="hud-switch-track" aria-hidden="true"></span>
+                </label>
+              </div>
+            </div>
+          </div>
+          <button class="hud-icon-btn" id="zen-toggle-btn" type="button" data-tooltip="Chế độ xem sạch (H)" aria-label="Bật chế độ xem sạch (H)" aria-pressed="false">
+            ${icons.eyeOff}
+          </button>
+        </div>
+      </div>
     </header>
 
-    <section class="info-panel" aria-live="polite">
-      <div class="eyebrow" id="scene-eyebrow">KITCHEN COMPOSITION</div>
-      <h1 id="material-title">Sồi Tự<br><em>Nhiên.</em></h1>
-      <div class="material-meta">
-        <span class="material-code" id="material-code">WD-01</span>
-        <span class="material-finish" id="material-finish">Satin Melamine</span>
+    <button class="zen-restore-btn" id="zen-restore-btn" type="button" aria-label="Hiện giao diện (H)">
+      ${icons.eye}<span>Hiện giao diện</span>
+    </button>
+
+    <section class="info-panel" id="info-panel" aria-live="polite">
+      <div class="info-header-row">
+        <div class="eyebrow" id="scene-eyebrow">KITCHEN COMPOSITION</div>
+        <button class="info-collapse-btn" id="info-collapse-btn" type="button" aria-label="Thu gọn thông tin vật liệu" title="Thu gọn thông tin vật liệu" aria-expanded="true">
+          ${icons.chevronUp}
+        </button>
       </div>
-      <p class="material-description" id="material-description"></p>
+      <div class="info-expanded-body" id="info-expanded-body">
+        <h1 id="material-title">Sồi Tự<br><em>Nhiên.</em></h1>
+        <div class="material-meta">
+          <span class="material-code" id="material-code">WD-01</span>
+          <span class="material-finish" id="material-finish">Satin Melamine</span>
+        </div>
+        <p class="material-description" id="material-description"></p>
+      </div>
+      <button class="info-collapsed-badge" id="info-collapsed-badge" type="button" aria-label="Mở rộng thông tin vật liệu" title="Mở rộng thông tin vật liệu">
+        <span class="material-code" id="material-code-compact">WD-01</span>
+        <span class="info-expand-icon">${icons.chevronDown}</span>
+      </button>
     </section>
 
     <div class="compare-banner" id="compare-banner">So sánh <span>Mã gốc</span> với <span>Mã đang chọn</span></div>
+
+    <section class="diecut-zone-bar" id="diecut-zone-bar" aria-label="Vùng khoét lỗ ướm tấm mẫu MDF">
+      <div class="diecut-zone-pills" id="diecut-zone-pills"></div>
+    </section>
+
+    <div class="diecut-split-layer" id="diecut-split-layer" aria-label="Thanh chia so sánh tấm mẫu"></div>
+
+    <aside class="diecut-toolbar" id="diecut-toolbar" role="toolbar" aria-label="Công cụ tấm mẫu MDF đang chọn">
+      <div class="dc-toolbar-head">
+        <span class="dc-zone-chip" id="dc-zone-chip">TỦ BẾP</span>
+        <div class="dc-slot-pills" id="dc-slot-pills" hidden>
+          <button type="button" class="dc-slot-btn active" data-dc-slot="primary" id="dc-slot-a">A: WD-01</button>
+          <button type="button" class="dc-slot-btn" data-dc-slot="secondary" id="dc-slot-b">B: WD-02</button>
+        </div>
+        <span class="dc-single-code" id="dc-single-code">WD-01</span>
+      </div>
+      <div class="dc-toolbar-actions">
+        <button type="button" class="dc-tool-btn" id="dc-reset-btn" data-tooltip="Đặt lại vị trí tấm (0, 0)" aria-label="Đặt lại vị trí tấm mẫu">
+          ${icons.moveReset}
+        </button>
+        <button type="button" class="dc-tool-btn dc-rotate-btn" id="dc-rotate-btn" data-tooltip="Xoay hướng vân 90° (R)" aria-label="Xoay hướng vân 90 độ">
+          ${icons.rotateGrain}
+          <span id="dc-grain-badge">0° · Vân ngang</span>
+        </button>
+        <label class="dc-scale-control" title="Tỷ lệ tấm mẫu thực tế (0.7x – 1.5x)">
+          <input type="range" id="dc-scale-slider" min="${MIN_SLAB_SCALE}" max="${MAX_SLAB_SCALE}" step="0.02" value="1" aria-label="Tỷ lệ thu phóng tấm mẫu" />
+          <span id="dc-scale-value">1.00×</span>
+        </label>
+        <button type="button" class="dc-tool-btn" id="dc-split-btn" data-tooltip="Ghép so sánh 2 tấm mẫu" aria-label="Bật thanh chia so sánh 2 tấm mẫu" aria-pressed="false">
+          ${icons.splitZone}
+        </button>
+        <button type="button" class="dc-tool-btn" id="dc-split-axis-btn" data-tooltip="Đổi chiều thanh chia Dọc / Ngang" aria-label="Đổi chiều thanh chia so sánh" hidden>
+          ${icons.splitHorizontal}
+        </button>
+        <button type="button" class="dc-tool-btn" id="dc-lock-btn" data-tooltip="Khóa vùng cắt này" aria-label="Khóa hoặc mở khóa vùng cắt" aria-pressed="false">
+          ${icons.lockOpen}
+        </button>
+      </div>
+    </aside>
 
     <div class="client-actions" id="client-actions">
       <div class="client-label"><span class="live-dot"></span>CHẾ ĐỘ KHÁCH HÀNG</div>
@@ -69,6 +202,7 @@ app.innerHTML = `
         <button class="tool-button" data-scene="wardrobe" data-tooltip="Phối cảnh tủ áo" aria-label="Hiển thị phối cảnh tủ áo" aria-pressed="false">${icons.wardrobe}</button>
       </div>
       <div class="tool-group">
+        <button class="tool-button" id="diecut-button" data-tooltip="Ướm tấm mẫu MDF (D)" aria-label="Bật chế độ Ướm Tấm Mẫu MDF" aria-pressed="false">${icons.diecut}</button>
         <button class="tool-button" id="compare-button" data-tooltip="So sánh mã màu" aria-label="So sánh mã gốc và mã đang chọn" aria-pressed="false">${icons.compare}</button>
         <button class="tool-button" id="upload-button" data-tooltip="Tải texture tủ" aria-label="Tải texture tủ PNG, WebP hoặc JPEG">${icons.upload}</button>
         <button class="tool-button" id="export-button" data-tooltip="Xuất ảnh 4K" aria-label="Tải ảnh chụp 4K chất lượng cao">${icons.export}</button>
@@ -82,7 +216,7 @@ app.innerHTML = `
 
     <div class="orbit-hint" id="orbit-hint">${icons.orbit}<span>Kéo để xoay · Cuộn để phóng to</span></div>
 
-    <section class="catalog-dock" aria-label="Bảng chọn vật liệu">
+    <section class="catalog-dock" id="catalog-dock" aria-label="Bảng chọn vật liệu">
       <div class="dock-topline">
         <div class="channel-segments" id="channel-segments" role="tablist" aria-label="Kênh vật liệu">
           <button class="channel-segment active" data-channel="cabinet" role="tab" aria-selected="true">TỦ</button>
@@ -90,6 +224,9 @@ app.innerHTML = `
           <button class="channel-segment" data-channel="floor" role="tab" aria-selected="false">NỀN</button>
         </div>
         <div class="combo-summary" id="combo-summary">Tủ WD-01 · Tường Trắng Sữa · Nền Studio Kem</div>
+        <button class="dock-collapse-btn" id="dock-collapse-btn" type="button" aria-label="Thu gọn bảng vật liệu" title="Thu gọn bảng vật liệu" aria-expanded="true">
+          ${icons.chevronDown}
+        </button>
       </div>
       <div class="preset-row" id="preset-row" aria-label="Environment presets"></div>
       <div class="dock-header">
@@ -107,6 +244,10 @@ app.innerHTML = `
       <div class="swatch-list" id="swatch-list" role="tabpanel"></div>
     </section>
 
+    <button class="dock-pill" id="dock-restore-pill" type="button" aria-label="Mở bảng vật liệu">
+      ${icons.chevronUp}<span>Bảng vật liệu</span>
+    </button>
+
     <div class="toast" id="toast" role="status"></div>
   </main>
 `;
@@ -119,6 +260,8 @@ const store = createCatalogStore({
   compareMode: false,
   clientMode: false,
 });
+
+const uiVisibility = createUiVisibilityStore();
 
 let activeChannel = "cabinet";
 const activeTabs = { cabinet: "wood", wall: "paint", floor: "studio" };
@@ -157,6 +300,18 @@ const wallUploadButton = document.querySelector("#wall-upload-button");
 const floorUploadButton = document.querySelector("#floor-upload-button");
 const wallUploadInput = document.querySelector("#wall-upload");
 const floorUploadInput = document.querySelector("#floor-upload");
+const materialCodeCompact = document.querySelector("#material-code-compact");
+const infoCollapseBtn = document.querySelector("#info-collapse-btn");
+const infoCollapsedBadge = document.querySelector("#info-collapsed-badge");
+const dockCollapseBtn = document.querySelector("#dock-collapse-btn");
+const dockRestorePill = document.querySelector("#dock-restore-pill");
+const hudPopoverAnchor = document.querySelector("#hud-popover-anchor");
+const hudMenuBtn = document.querySelector("#hud-menu-btn");
+const hudPopover = document.querySelector("#hud-popover");
+const hudResetBtn = document.querySelector("#hud-reset-btn");
+const zenToggleBtn = document.querySelector("#zen-toggle-btn");
+const zenRestoreBtn = document.querySelector("#zen-restore-btn");
+const hudSwitchInputs = Array.from(document.querySelectorAll("[data-hud-key]"));
 
 function selectedMaterial() {
   return materials.find((material) => material.id === store.state.activeMaterial) ?? materials[0];
@@ -217,6 +372,7 @@ function updateMaterialInfo() {
   const material = selectedMaterial();
   formatTitle(material.name);
   materialCode.textContent = material.code;
+  materialCodeCompact.textContent = material.code;
   materialFinish.textContent = finishName(material);
   materialDescription.textContent = material.description;
 }
@@ -546,10 +702,45 @@ async function init() {
   }
 }
 
+function setHudPopoverOpen(open) {
+  hudPopover.classList.toggle("open", open);
+  hudMenuBtn.setAttribute("aria-expanded", String(open));
+}
+
+function syncUiVisibility() {
+  const vis = uiVisibility.getSnapshot();
+  appShell.classList.toggle("zen-mode", vis.isZenMode);
+  appShell.classList.toggle("hud-hide-info", !vis.showMaterialInfo);
+  appShell.classList.toggle("hud-hide-status", !vis.showStatusBadge);
+  appShell.classList.toggle("hud-hide-tools", !vis.showViewportTools);
+  appShell.classList.toggle("hud-hide-dock", !vis.showMaterialDock);
+  appShell.classList.toggle("dock-collapsed", vis.isDockCollapsed);
+  appShell.classList.toggle("info-collapsed", vis.isMaterialInfoCollapsed);
+
+  hudSwitchInputs.forEach((input) => {
+    const key = input.dataset.hudKey;
+    input.checked = Boolean(vis[key]);
+  });
+
+  const allVisible = vis.showMaterialInfo && vis.showStatusBadge && vis.showViewportTools && vis.showMaterialDock;
+  hudResetBtn.disabled = allVisible;
+  zenToggleBtn.setAttribute("aria-pressed", String(vis.isZenMode));
+  infoCollapseBtn.setAttribute("aria-expanded", String(!vis.isMaterialInfoCollapsed));
+  dockCollapseBtn.setAttribute("aria-expanded", String(!vis.isDockCollapsed));
+
+  if (vis.isZenMode) setHudPopoverOpen(false);
+}
+
 store.subscribe((detail) => {
   if ((detail.changes?.length ?? 1) > 0) assetManager?.releaseObjectUrls();
   syncInterface();
 });
+
+uiVisibility.subscribe(() => {
+  syncUiVisibility();
+});
+
+syncUiVisibility();
 
 channelSegments.addEventListener("click", (event) => {
   const button = event.target.closest("[data-channel]");
@@ -591,6 +782,40 @@ clientButton.addEventListener("click", () => setClientMode(true));
 document.querySelector("#exit-client-button").addEventListener("click", () => setClientMode(false));
 document.querySelector("#confirm-button").addEventListener("click", copySelection);
 
+infoCollapseBtn.addEventListener("click", () => uiVisibility.update({ isMaterialInfoCollapsed: true }));
+infoCollapsedBadge.addEventListener("click", () => uiVisibility.update({ isMaterialInfoCollapsed: false }));
+dockCollapseBtn.addEventListener("click", () => uiVisibility.update({ isDockCollapsed: true }));
+dockRestorePill.addEventListener("click", () => uiVisibility.update({ isDockCollapsed: false }));
+
+hudMenuBtn.addEventListener("click", (event) => {
+  event.stopPropagation();
+  setHudPopoverOpen(!hudPopover.classList.contains("open"));
+});
+
+hudPopover.addEventListener("change", (event) => {
+  const input = event.target.closest("[data-hud-key]");
+  if (!input) return;
+  uiVisibility.update({ [input.dataset.hudKey]: input.checked });
+});
+
+hudResetBtn.addEventListener("click", () => {
+  uiVisibility.update({
+    showMaterialInfo: true,
+    showStatusBadge: true,
+    showViewportTools: true,
+    showMaterialDock: true,
+  });
+});
+
+zenToggleBtn.addEventListener("click", () => uiVisibility.toggle("isZenMode"));
+zenRestoreBtn.addEventListener("click", () => uiVisibility.update({ isZenMode: false }));
+
+document.addEventListener("pointerdown", (event) => {
+  if (hudPopover.classList.contains("open") && !hudPopoverAnchor.contains(event.target)) {
+    setHudPopoverOpen(false);
+  }
+});
+
 document.querySelector("#scene-host").addEventListener("pointerdown", () => {
   orbitHint.classList.add("hidden");
 }, { once: true });
@@ -598,7 +823,13 @@ document.querySelector("#scene-host").addEventListener("pointerdown", () => {
 window.addEventListener("keydown", (event) => {
   if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
   const key = event.key.toLowerCase();
-  if (key === "escape" && store.state.clientMode) setClientMode(false);
+  if (key === "escape") {
+    if (hudPopover.classList.contains("open")) setHudPopoverOpen(false);
+    else if (store.state.clientMode) setClientMode(false);
+  }
+  if (key === "h" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+    uiVisibility.toggle("isZenMode");
+  }
   if (key === "1" || key === "2" || key === "3") {
     const tab = { 1: "wood", 2: "solid", 3: "stone" }[key];
     setChannel("cabinet");
@@ -680,6 +911,7 @@ async function runChannelStressTest(iterations = 20) {
 if (import.meta.env.DEV) {
   window.__ATELIER__ = {
     store,
+    uiVisibility,
     getDiagnostics: () => ({
       ...catalog?.getDiagnostics(),
       heapUsed: performance.memory?.usedJSHeapSize ?? null,

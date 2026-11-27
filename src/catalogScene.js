@@ -4,6 +4,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { CabinetModel, createDecor } from "./cabinetBuilder.js";
 import { downloadSnapshot, renderSnapshot } from "./snapshotExporter.js";
 import { findSwatch, WALL_SWATCHES, FLOOR_SWATCHES } from "./materialChannels.js";
+import { DieCutCompositor } from "./dieCutCompositor.js";
 
 function easeInOutCubic(value) {
   return value < 0.5 ? 4 * value * value * value : 1 - Math.pow(-2 * value + 2, 3) / 2;
@@ -65,20 +66,23 @@ function disposeSceneResources(scene) {
 }
 
 export class CatalogScene {
-  constructor(host, store, assetManager, materials, channelSwatches) {
+  constructor(host, store, assetManager, materials, channelSwatches, dieCutStore = null, onDieCutBoundsChange = null) {
     this.host = host;
     this.store = store;
     this.assetManager = assetManager;
     this.materials = materials;
     this.wallSwatches = channelSwatches?.wall ?? [...WALL_SWATCHES];
     this.floorSwatches = channelSwatches?.floor ?? [...FLOOR_SWATCHES];
+    this.dieCutStore = dieCutStore;
+    this.onDieCutBoundsChange = onDieCutBoundsChange;
     this.environmentTextureCache = new Map();
     this.initialState = store.getSnapshot();
     this.currentMaterial = materials.find((material) => material.id === this.initialState.activeMaterial) ?? materials[0];
     this.currentScene = this.initialState.activeCabinet;
     this.currentWall = findSwatch(this.wallSwatches, this.initialState.activeWall);
     this.currentFloor = findSwatch(this.floorSwatches, this.initialState.activeFloor);
-    this.compareMode = this.initialState.compareMode;
+    this.compareMode = Boolean(this.initialState.compareMode);
+    this.dieCutMode = Boolean(this.initialState.dieCutMode || dieCutStore?.getSnapshot().enabled);
     this.models = new Map();
     this.decorGroups = new Map();
     this.cameraTween = null;
@@ -137,16 +141,30 @@ export class CatalogScene {
     this.controls.update();
 
     this.setupEnvironment();
+    this.dieCutCompositor = new DieCutCompositor(
+      this.renderer,
+      this.assetManager,
+      this.materials,
+      { wall: this.wallSwatches, floor: this.floorSwatches },
+    );
     this.applyWall(this.currentWall);
     this.applyFloor(this.currentFloor);
     this.setupLights();
     this.activateCabinet(this.currentScene, false);
-    if (this.compareMode) this.applyCompareLayout(false);
+    if (this.dieCutMode) this.applyDieCutLayout(false);
+    else if (this.compareMode) this.applyCompareLayout(false);
 
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(host);
     this.resize();
     this.unsubscribe = store.subscribe((detail) => this.handleStoreChange(detail));
+    this.unsubscribeDieCut = this.dieCutStore
+      ? this.dieCutStore.subscribe((detail) => {
+          if (detail.reason === "mode") {
+            this.setDieCutMode(detail.state.enabled);
+          }
+        })
+      : null;
     this.animate = this.animate.bind(this);
     this.frame = requestAnimationFrame(this.animate);
   }
@@ -168,15 +186,18 @@ export class CatalogScene {
     this.floorMesh.rotation.x = -Math.PI / 2;
     this.floorMesh.position.y = -0.025;
     this.floorMesh.receiveShadow = true;
+    this.floorMesh.userData.cutoutZone = "floor";
     this.environment.add(this.floorMesh);
 
     this.backWall = new THREE.Mesh(new THREE.BoxGeometry(18, 7, 0.14), this.wallMaterial);
     this.backWall.position.set(0, 3.5, -3.55);
     this.backWall.receiveShadow = true;
+    this.backWall.userData.cutoutZone = "wall";
     this.environment.add(this.backWall);
     this.sideWall = new THREE.Mesh(new THREE.BoxGeometry(0.14, 7, 12), this.wallMaterial);
     this.sideWall.position.set(-6.5, 3.5, 0.5);
     this.sideWall.receiveShadow = true;
+    this.sideWall.userData.cutoutZone = "wall";
     this.environment.add(this.sideWall);
 
     this.cyclorama = new THREE.Mesh(createCycloramaGeometry(), [this.floorMaterial, this.wallMaterial]);
@@ -265,7 +286,7 @@ export class CatalogScene {
   }
 
   updateEnvironmentVisibility() {
-    const studio = Boolean(this.currentFloor?.studio);
+    const studio = Boolean(this.currentFloor?.studio) && !this.dieCutMode;
     this.cyclorama.visible = studio;
     this.floorMesh.visible = !studio;
     this.backWall.visible = !studio;
@@ -276,6 +297,7 @@ export class CatalogScene {
     const background = this.currentWall.type === "color" ? this.currentWall.value : "#e8e3d9";
     this.scene.background.set(background);
     this.scene.fog.color.set(background);
+    this.dieCutCompositor?.markStencilDirty();
   }
 
   applyWall(swatch) {
@@ -377,18 +399,20 @@ export class CatalogScene {
       decor.scale.setScalar(1);
       this.sceneTween = null;
     }
-    if (this.compareMode) this.applyCompareLayout(false);
+    if (this.compareMode && !this.dieCutMode) this.applyCompareLayout(false);
     this.invalidateShadows();
+    this.dieCutCompositor?.markStencilDirty();
   }
 
   applyMaterial(material) {
     this.currentMaterial = material;
-    if (this.compareMode) {
+    if (this.compareMode && !this.dieCutMode) {
       this.getModel(this.currentScene, "compare").applyMaterial(material);
     } else {
       this.getModel(this.currentScene, "main").applyMaterial(material);
     }
     this.invalidateShadows();
+    this.dieCutCompositor?.markStencilDirty();
   }
 
   applyCompareLayout(animate = true) {
@@ -425,6 +449,57 @@ export class CatalogScene {
     }
   }
 
+  applyDieCutLayout(animate = true) {
+    const main = this.getModel(this.currentScene, "main");
+    main.applyMaterial(this.currentMaterial);
+    main.group.position.set(0, 0, 0);
+    main.group.visible = true;
+    for (const [key, model] of this.models) {
+      if (key.endsWith(":compare")) model.group.visible = false;
+    }
+    this.getDecor(this.currentScene).visible = true;
+    this.controls.enabled = false;
+    this.updateEnvironmentVisibility();
+    this.startCameraTween(animate);
+    this.invalidateShadows();
+    this.dieCutCompositor?.markStencilDirty();
+  }
+
+  setDieCutMode(active) {
+    const next = Boolean(active);
+    if (next === this.dieCutMode) return;
+    this.dieCutMode = next;
+    if (next) {
+      if (this.compareMode) {
+        this.compareMode = false;
+      }
+      this.applyDieCutLayout(true);
+    } else {
+      this.controls.enabled = true;
+      this.updateEnvironmentVisibility();
+      const main = this.getModel(this.currentScene, "main");
+      main.applyMaterial(this.currentMaterial);
+      main.group.position.set(0, 0, 0);
+      this.getDecor(this.currentScene).visible = true;
+      this.startCameraTween(true);
+      this.invalidateShadows();
+    }
+  }
+
+  hitTestCutoutZone(clientX, clientY) {
+    if (!this.dieCutMode || !this.dieCutCompositor) return null;
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    const normX = (clientX - rect.left) / rect.width;
+    const normY = (clientY - rect.top) / rect.height;
+    return this.dieCutCompositor.hitTestZone(normX, normY);
+  }
+
+  getCutoutZoneRect(zoneId) {
+    if (!this.dieCutCompositor) return null;
+    return this.dieCutCompositor.getZoneScreenRect(zoneId);
+  }
+
   handleStoreChange(detail) {
     for (const change of detail.changes ?? [{ ...detail }]) {
       if (change.key === "activeCabinet") this.activateCabinet(change.value);
@@ -441,6 +516,7 @@ export class CatalogScene {
         if (swatch) this.applyFloor(swatch);
       }
       if (change.key === "compareMode") this.setCompareMode(change.value);
+      if (change.key === "dieCutMode") this.setDieCutMode(change.value);
     }
   }
 
@@ -466,19 +542,39 @@ export class CatalogScene {
     return new THREE.Vector3(11.8, 7.8, 15.2);
   }
 
+  getDieCutCameraPosition() {
+    if (this.viewportClass === "portrait") return new THREE.Vector3(8.9, 5.4, 12.2);
+    if (this.viewportClass === "compact") return new THREE.Vector3(7.9, 4.9, 10.4);
+    return new THREE.Vector3(7.1, 4.35, 9.05);
+  }
+
+  getDieCutTarget() {
+    return new THREE.Vector3(-0.35, 1.52, -0.32);
+  }
+
   startCameraTween(animate = true) {
-    const position = this.compareMode ? this.getCompareCameraPosition() : this.getNormalCameraPosition();
-    const target = this.compareMode ? new THREE.Vector3(0, 1.35, 0) : this.getNormalTarget();
+    const position = this.dieCutMode
+      ? this.getDieCutCameraPosition()
+      : this.compareMode
+        ? this.getCompareCameraPosition()
+        : this.getNormalCameraPosition();
+    const target = this.dieCutMode
+      ? this.getDieCutTarget()
+      : this.compareMode
+        ? new THREE.Vector3(0, 1.35, 0)
+        : this.getNormalTarget();
     if (!animate || this.reducedMotion) {
       this.camera.position.copy(position);
       this.controls.target.copy(target);
       this.controls.update();
+      this.camera.lookAt(this.controls.target);
       this.cameraTween = null;
+      this.dieCutCompositor?.markStencilDirty();
       return;
     }
     this.cameraTween = {
       start: performance.now(),
-      duration: 720,
+      duration: 640,
       from: this.camera.position.clone(),
       to: position,
       targetFrom: this.controls.target.clone(),
@@ -487,27 +583,31 @@ export class CatalogScene {
   }
 
   updateCamera(now) {
-    if (!this.cameraTween) return;
+    if (!this.cameraTween) return false;
     const tween = this.cameraTween;
     const progress = Math.min(1, (now - tween.start) / tween.duration);
     const eased = easeInOutCubic(progress);
     this.camera.position.lerpVectors(tween.from, tween.to, eased);
     this.controls.target.lerpVectors(tween.targetFrom, tween.targetTo, eased);
+    this.camera.lookAt(this.controls.target);
     if (progress >= 1) this.cameraTween = null;
+    return true;
   }
 
   updateSceneTween(now) {
-    if (!this.sceneTween) return;
+    if (!this.sceneTween) return false;
     const tween = this.sceneTween;
     const progress = Math.min(1, (now - tween.start) / tween.duration);
     const scale = THREE.MathUtils.lerp(0.965, 1, easeInOutCubic(progress));
     tween.main.group.scale.setScalar(scale);
     tween.decor.scale.setScalar(scale);
     if (progress >= 1) this.sceneTween = null;
+    return true;
   }
 
   invalidateShadows() {
     this.renderer.shadowMap.needsUpdate = true;
+    this.dieCutCompositor?.markStencilDirty();
   }
 
   resize() {
@@ -522,14 +622,43 @@ export class CatalogScene {
     this.camera.fov = this.camera.aspect < 0.8 ? 46 : this.camera.aspect < 1.2 ? 42 : 38;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height, false);
+    this.dieCutCompositor?.markStencilDirty();
   }
 
   animate(now) {
     this.frame = requestAnimationFrame(this.animate);
-    this.updateCamera(now);
-    this.updateSceneTween(now);
-    this.controls.update();
-    this.renderer.render(this.scene, this.camera);
+    const camMoving = this.updateCamera(now);
+    const sceneMoving = this.updateSceneTween(now);
+    if (this.controls.enabled) {
+      this.controls.update();
+    } else if (camMoving) {
+      this.camera.updateMatrixWorld();
+    }
+
+    if (this.dieCutMode && this.dieCutStore && this.dieCutCompositor) {
+      const wasDirty = this.dieCutCompositor.stencilDirty || camMoving || sceneMoving;
+      this.dieCutCompositor.render(
+        this.scene,
+        this.camera,
+        this.dieCutStore.getSnapshot(),
+        {
+          outputTarget: null,
+          pixelWidth: this.renderer.domElement.width,
+          pixelHeight: this.renderer.domElement.height,
+          cssWidth: this.host.clientWidth,
+          cssHeight: Math.max(1, this.host.clientHeight),
+          forceBake: camMoving || sceneMoving,
+          showInteractiveHints: true,
+          applyToneMapping: true,
+        },
+      );
+      if (wasDirty && typeof this.onDieCutBoundsChange === "function") {
+        this.onDieCutBoundsChange();
+      }
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
+
     if (this.firstFrame) {
       this.renderer.shadowMap.autoUpdate = false;
       this.firstFrame = false;
@@ -540,13 +669,36 @@ export class CatalogScene {
     if (this.exporting) return false;
     this.exporting = true;
     try {
-      const blob = await renderSnapshot(this.renderer, this.scene, this.camera);
-      downloadSnapshot(blob, `Atelier-${materialCode}-4K.png`);
+      const customRender = this.dieCutMode && this.dieCutStore && this.dieCutCompositor
+        ? (target, exportCamera, exportWidth, exportHeight) => {
+            this.dieCutCompositor.render(
+              this.scene,
+              exportCamera,
+              this.dieCutStore.getSnapshot(),
+              {
+                outputTarget: target,
+                pixelWidth: exportWidth,
+                pixelHeight: exportHeight,
+                cssWidth: this.host.clientWidth,
+                cssHeight: Math.max(1, this.host.clientHeight),
+                forceBake: true,
+                showInteractiveHints: false,
+                applyToneMapping: true,
+              },
+            );
+            this.dieCutCompositor.markStencilDirty();
+          }
+        : null;
+      const blob = await renderSnapshot(this.renderer, this.scene, this.camera, customRender);
+      const prefix = this.dieCutMode ? "Atelier-DieCut" : "Atelier";
+      downloadSnapshot(blob, `${prefix}-${materialCode}-4K.png`);
       return true;
     } finally {
       this.exporting = false;
       this.renderer.setRenderTarget(null);
-      this.renderer.render(this.scene, this.camera);
+      if (!this.dieCutMode) {
+        this.renderer.render(this.scene, this.camera);
+      }
     }
   }
 
@@ -567,6 +719,8 @@ export class CatalogScene {
       },
       studioCycloramaVisible: this.cyclorama.visible,
       compareMode: this.compareMode,
+      dieCutMode: this.dieCutMode,
+      dieCutZones: this.dieCutStore?.getSnapshot().zones ?? null,
       cameraAzimuthDegrees: azimuth,
       mainModel: this.getModel(this.currentScene, "main").getDiagnostics(),
       renderer: {
@@ -584,7 +738,9 @@ export class CatalogScene {
     cancelAnimationFrame(this.frame);
     this.resizeObserver.disconnect();
     this.unsubscribe();
+    this.unsubscribeDieCut?.();
     this.controls.dispose();
+    this.dieCutCompositor?.dispose();
     disposeSceneResources(this.scene);
     for (const assets of this.environmentTextureCache.values()) {
       for (const key of ["map", "roughnessMap", "normalMap", "aoMap"]) assets[key]?.dispose();

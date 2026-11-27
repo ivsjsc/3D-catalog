@@ -26,7 +26,7 @@ function canvasToPngBlob(canvas) {
   });
 }
 
-export async function renderSnapshot(renderer, scene, camera) {
+export async function renderSnapshot(renderer, scene, camera, customRender = null) {
   if (renderer.capabilities.maxTextureSize < EXPORT_WIDTH
     || renderer.capabilities.maxRenderbufferSize < EXPORT_HEIGHT) {
     throw new Error("Thiết bị này không hỗ trợ render target 4K.");
@@ -50,8 +50,12 @@ export async function renderSnapshot(renderer, scene, camera) {
   const previousTarget = renderer.getRenderTarget();
   let pixels;
   try {
-    renderer.setRenderTarget(target);
-    renderer.render(scene, exportCamera);
+    if (typeof customRender === "function") {
+      customRender(target, exportCamera, EXPORT_WIDTH, EXPORT_HEIGHT);
+    } else {
+      renderer.setRenderTarget(target);
+      renderer.render(scene, exportCamera);
+    }
     pixels = new Uint8Array(EXPORT_WIDTH * EXPORT_HEIGHT * 4);
     renderer.readRenderTargetPixels(target, 0, 0, EXPORT_WIDTH, EXPORT_HEIGHT, pixels);
     flipPixelsVertically(pixels, EXPORT_WIDTH, EXPORT_HEIGHT);
