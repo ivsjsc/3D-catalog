@@ -1388,6 +1388,1043 @@ button:focus-visible {
   .compare-banner { top: 68px; font-size: 8px; }
 }
 
+/* ==========================================================================
+   Studio Mode Switcher (3D Orbit vs Physical Die-Cut Sample Studio)
+   ========================================================================== */
+.studio-mode-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(250, 248, 243, 0.78);
+  backdrop-filter: blur(14px);
+  pointer-events: auto;
+  transition: opacity 300ms ease-in-out, transform 300ms ease-in-out, visibility 300ms ease-in-out;
+}
+
+.studio-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #656d65;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  transition: background 180ms ease, color 180ms ease;
+}
+
+.studio-mode-btn svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.studio-mode-btn:hover {
+  color: var(--ink);
+}
+
+.studio-mode-btn.active {
+  background: var(--ink);
+  color: #fff;
+}
+
+/* ==========================================================================
+   Parametric Modular 3D Room & Wall Builder Panel
+   ========================================================================== */
+.room-panel {
+  position: absolute;
+  top: 84px;
+  right: 88px;
+  z-index: 9;
+  width: min(334px, calc(100vw - 32px));
+  max-height: calc(100vh - 280px);
+  overflow-y: auto;
+  padding: 15px;
+  border: 1px solid rgba(37, 50, 43, 0.13);
+  border-radius: 20px;
+  background: rgba(250, 248, 243, 0.94);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(22px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateX(12px);
+  transition: opacity 220ms ease, transform 220ms ease, visibility 220ms ease;
+}
+
+.room-panel.open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateX(0);
+}
+
+.room-panel::-webkit-scrollbar {
+  width: 4px;
+}
+
+.room-panel::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(37, 50, 43, 0.18);
+}
+
+.room-panel-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 11px;
+  border-bottom: 1px solid rgba(37, 50, 43, 0.09);
+}
+
+.room-panel-eyebrow {
+  color: var(--accent);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+}
+
+.room-panel-title {
+  margin: 3px 0 0;
+  font-size: 15px;
+  font-weight: 750;
+  color: var(--ink);
+}
+
+.room-close-btn {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(37, 50, 43, 0.06);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.room-close-btn:hover {
+  background: rgba(37, 50, 43, 0.12);
+  color: var(--ink);
+}
+
+.room-close-btn svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+.room-section {
+  padding-top: 12px;
+  margin-top: 12px;
+  border-top: 1px solid rgba(37, 50, 43, 0.07);
+}
+
+.room-panel-header + .room-section {
+  margin-top: 0;
+  border-top: 0;
+}
+
+.room-section.dimmed {
+  opacity: 0.55;
+}
+
+.room-section-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.room-section-label {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--muted);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.room-section-label-row .room-section-label {
+  margin-bottom: 0;
+}
+
+.room-mini-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border: 1px solid rgba(37, 50, 43, 0.14);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.65);
+  color: var(--ink);
+  font-size: 9.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.room-mini-action svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+}
+
+.room-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.room-preset-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid rgba(37, 50, 43, 0.12);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.52);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 160ms ease, background 160ms ease;
+}
+
+.room-preset-btn strong {
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.room-preset-btn small {
+  color: var(--muted);
+  font-size: 9.5px;
+}
+
+.room-preset-btn:hover {
+  background: rgba(255, 255, 255, 0.85);
+}
+
+.room-preset-btn.active {
+  border-color: var(--ink);
+  background: var(--ink);
+}
+
+.room-preset-btn.active strong {
+  color: #fff;
+}
+
+.room-preset-btn.active small {
+  color: rgba(255, 255, 255, 0.74);
+}
+
+.room-dim-row {
+  display: grid;
+  grid-template-columns: 62px 1fr 68px;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 7px;
+}
+
+.room-dim-row:last-child {
+  margin-bottom: 0;
+}
+
+.room-dim-row label {
+  font-size: 11px;
+  font-weight: 650;
+  color: var(--ink);
+}
+
+.room-dim-row input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.room-num-wrap {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 6px;
+  border: 1px solid rgba(37, 50, 43, 0.16);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.room-num-wrap input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: right;
+  outline: none;
+}
+
+.room-num-wrap span {
+  font-size: 9.5px;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.room-spawn-btns {
+  display: flex;
+  gap: 5px;
+}
+
+.room-spawn-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 9.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.room-spawn-btn.secondary {
+  background: rgba(37, 50, 43, 0.1);
+  color: var(--ink);
+}
+
+.room-spawn-btn svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.room-wall-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 150px;
+  overflow-y: auto;
+}
+
+.room-wall-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 7px;
+  border: 1px solid rgba(37, 50, 43, 0.1);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.54);
+}
+
+.room-wall-item.selected {
+  border-color: var(--accent);
+  background: rgba(154, 111, 67, 0.12);
+}
+
+.room-wall-item.is-hidden {
+  opacity: 0.52;
+}
+
+.room-wall-select-btn {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  border: 0;
+  padding: 2px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rw-name {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.rw-dims {
+  font-size: 9.5px;
+  color: var(--muted);
+}
+
+.room-wall-actions {
+  display: flex;
+  gap: 3px;
+}
+
+.rw-icon-btn {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #666d66;
+  cursor: pointer;
+}
+
+.rw-icon-btn:hover {
+  background: rgba(37, 50, 43, 0.08);
+  color: var(--ink);
+}
+
+.rw-icon-btn.danger:hover {
+  background: rgba(180, 56, 44, 0.12);
+  color: #a1352a;
+}
+
+.rw-icon-btn svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.room-toggles {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.room-check-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.room-check-row input {
+  accent-color: var(--ink);
+}
+
+/* ==========================================================================
+   Selected Wall Floating Inspector & Live 3D Dimension Badge
+   ========================================================================== */
+.wall-inspector {
+  position: absolute;
+  top: 84px;
+  left: 50%;
+  z-index: 8;
+  width: min(560px, calc(100vw - 32px));
+  padding: 10px 13px;
+  border: 1px solid rgba(154, 111, 67, 0.34);
+  border-radius: 16px;
+  background: rgba(250, 248, 243, 0.94);
+  box-shadow: 0 14px 40px rgba(42, 39, 31, 0.14);
+  backdrop-filter: blur(20px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translate(-50%, -8px);
+  transition: opacity 180ms ease, transform 180ms ease, visibility 180ms ease;
+}
+
+.wall-inspector.visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translate(-50%, 0);
+}
+
+.wall-inspector-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.wall-inspector-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.wall-badge-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.wall-inspector-title-group strong {
+  font-size: 12px;
+  font-weight: 750;
+  color: var(--ink);
+}
+
+.wi-mat-pill {
+  padding: 3px 8px;
+  border: 1px solid rgba(37, 50, 43, 0.16);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.7);
+  color: #5b635b;
+  font-size: 9.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.wi-mat-pill.active {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.wall-inspector-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.wi-icon-btn {
+  display: grid;
+  width: 27px;
+  height: 27px;
+  place-items: center;
+  border: 0;
+  border-radius: 7px;
+  background: rgba(37, 50, 43, 0.06);
+  color: #5d645d;
+  cursor: pointer;
+}
+
+.wi-icon-btn:hover {
+  background: rgba(37, 50, 43, 0.13);
+  color: var(--ink);
+}
+
+.wi-icon-btn.danger:hover {
+  background: rgba(180, 56, 44, 0.14);
+  color: #a1352a;
+}
+
+.wi-icon-btn svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.wall-inspector-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.wi-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.wi-field.wi-rot-field {
+  grid-column: span 1;
+}
+
+.wi-field span {
+  font-size: 9px;
+  font-weight: 750;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.wi-field input {
+  width: 100%;
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid rgba(37, 50, 43, 0.15);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.8);
+  color: var(--ink);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.wi-rot-controls {
+  display: flex;
+  gap: 3px;
+}
+
+.wi-rot-controls input {
+  min-width: 48px;
+}
+
+.wi-step-btn {
+  height: 28px;
+  padding: 0 5px;
+  border: 1px solid rgba(37, 50, 43, 0.14);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--ink);
+  font-size: 9px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.wi-step-btn:hover {
+  background: #fff;
+}
+
+.wall-dim-badge {
+  position: absolute;
+  z-index: 5;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(37, 50, 43, 0.88);
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, -100%);
+  transition: opacity 140ms ease, background 140ms ease;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.16);
+}
+
+.wall-dim-badge.visible {
+  opacity: 1;
+  visibility: visible;
+}
+
+.wall-dim-badge.dragging {
+  background: var(--accent);
+}
+
+/* ==========================================================================
+   Physical Sample Board / Die-Cut Studio Mode UI
+   ========================================================================== */
+.diecut-zone-bar {
+  position: absolute;
+  top: 78px;
+  left: 50%;
+  z-index: 7;
+  max-width: calc(100vw - 32px);
+  padding: 5px;
+  border: 1px solid rgba(37, 50, 43, 0.12);
+  border-radius: 16px;
+  background: rgba(250, 248, 243, 0.9);
+  box-shadow: 0 12px 34px rgba(42, 39, 31, 0.1);
+  backdrop-filter: blur(18px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translate(-50%, -8px);
+  transition: opacity 200ms ease, transform 200ms ease, visibility 200ms ease;
+}
+
+.diecut-zone-bar.visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translate(-50%, 0);
+}
+
+.diecut-zone-pills {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.diecut-zone-pills::-webkit-scrollbar {
+  display: none;
+}
+
+.dc-zone-card {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 5px 3px 10px;
+  border: 1px solid rgba(37, 50, 43, 0.1);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.55);
+  transition: border-color 160ms ease, background 160ms ease;
+}
+
+.dc-zone-card.active {
+  border-color: var(--ink);
+  background: #fff;
+  box-shadow: 0 3px 10px rgba(37, 50, 43, 0.08);
+}
+
+.dc-zone-card.locked {
+  opacity: 0.76;
+}
+
+.dc-zone-select {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  border: 0;
+  padding: 2px 4px 2px 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.dc-zone-name {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.dc-zone-meta {
+  font-size: 9px;
+  font-weight: 650;
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.dc-zone-lock-btn {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(37, 50, 43, 0.06);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.dc-zone-lock-btn.is-locked {
+  background: var(--ink);
+  color: #fff;
+}
+
+.dc-zone-lock-btn svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Floating Mini-Toolbar near Active Cutout Board */
+.diecut-toolbar {
+  position: absolute;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100vw - 24px);
+  padding: 6px 10px;
+  border: 1px solid rgba(37, 50, 43, 0.15);
+  border-radius: 999px;
+  background: rgba(250, 248, 243, 0.94);
+  box-shadow: 0 12px 32px rgba(32, 30, 24, 0.16);
+  backdrop-filter: blur(20px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateX(-50%);
+  transition: opacity 160ms ease, left 180ms ease, top 180ms ease;
+}
+
+.diecut-toolbar.visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.diecut-toolbar.is-dragging-board {
+  opacity: 0.68;
+  pointer-events: none;
+}
+
+.dc-toolbar-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-right: 8px;
+  border-right: 1px solid rgba(37, 50, 43, 0.12);
+}
+
+.dc-zone-chip {
+  padding: 4px 7px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+
+.dc-single-code {
+  font-size: 10px;
+  font-weight: 800;
+  color: var(--accent);
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+.dc-slot-pills {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.dc-slot-pills[hidden] {
+  display: none;
+}
+
+.dc-slot-btn {
+  padding: 3px 7px;
+  border: 1px solid rgba(37, 50, 43, 0.15);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.7);
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.dc-slot-btn.active {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.dc-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.dc-tool-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 31px;
+  min-width: 31px;
+  padding: 0 7px;
+  border: 1px solid rgba(37, 50, 43, 0.11);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--ink);
+  font-size: 9.5px;
+  font-weight: 750;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 150ms ease, color 150ms ease;
+}
+
+.dc-tool-btn[hidden] {
+  display: none;
+}
+
+.dc-tool-btn:hover:not(:disabled) {
+  background: #fff;
+  border-color: rgba(37, 50, 43, 0.28);
+}
+
+.dc-tool-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.dc-tool-btn.active {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+}
+
+.dc-tool-btn svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.dc-scale-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 31px;
+  padding: 0 8px;
+  border: 1px solid rgba(37, 50, 43, 0.11);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+.dc-scale-control input[type="range"] {
+  width: 66px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.dc-scale-control span {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: var(--ink);
+  min-width: 32px;
+}
+
+/* Split Divider Handle Overlay */
+.diecut-split-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.dc-split-box {
+  position: absolute;
+  pointer-events: none;
+}
+
+.dc-split-line {
+  position: absolute;
+  pointer-events: none;
+}
+
+.dc-split-box.vertical .dc-split-line {
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: linear-gradient(to bottom, transparent, rgba(250, 248, 243, 0.92) 15%, rgba(37, 50, 43, 0.85) 50%, rgba(250, 248, 243, 0.92) 85%, transparent);
+  transform: translateX(-50%);
+}
+
+.dc-split-box.horizontal .dc-split-line {
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: linear-gradient(to right, transparent, rgba(250, 248, 243, 0.92) 15%, rgba(37, 50, 43, 0.85) 50%, rgba(250, 248, 243, 0.92) 85%, transparent);
+  transform: translateY(-50%);
+}
+
+.dc-split-handle {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border: 1px solid rgba(37, 50, 43, 0.25);
+  border-radius: 999px;
+  background: rgba(250, 248, 243, 0.96);
+  color: var(--ink);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+  cursor: ew-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.dc-split-box.horizontal .dc-split-handle {
+  cursor: ns-resize;
+}
+
+.dc-split-tag {
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.dc-split-grip {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: #fff;
+  font-size: 10px;
+  line-height: 1;
+}
+
+/* Zen & Client Mode Hiding Rules for New Panels */
+.zen-mode .studio-mode-switch,
+.zen-mode .room-panel,
+.zen-mode .wall-inspector,
+.zen-mode .wall-dim-badge,
+.zen-mode .diecut-zone-bar,
+.zen-mode .diecut-toolbar,
+.client-view .studio-mode-switch,
+.client-view .room-panel,
+.client-view .wall-inspector,
+.client-view .wall-dim-badge,
+.client-view .diecut-zone-bar,
+.client-view .diecut-toolbar {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+@media (max-width: 900px) {
+  .room-panel { right: 72px; width: min(300px, calc(100vw - 90px)); }
+  .wall-inspector-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .dc-rotate-btn span { display: none; }
+}
+
+@media (max-width: 620px) {
+  .studio-mode-btn { height: 28px; padding: 0 8px; font-size: 8.5px; }
+  .studio-mode-btn span { display: none; }
+  .room-panel { top: 68px; right: 10px; left: 10px; width: auto; max-height: 54vh; }
+  .wall-inspector { top: 68px; width: calc(100vw - 20px); padding: 8px 10px; }
+  .wall-inspector-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+  .diecut-zone-bar { top: 64px; width: calc(100vw - 20px); }
+  .diecut-toolbar { padding: 5px 8px; gap: 5px; }
+  .dc-scale-control input[type="range"] { width: 48px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

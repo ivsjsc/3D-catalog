@@ -22,6 +22,12 @@ import {
   getGrainLabel,
   resolveAnySwatch,
 } from "./dieCutStudio.js";
+import {
+  ROOM_PRESETS,
+  ROOM_LIMITS,
+  createRoomStore,
+  radToDeg,
+} from "./roomStore.js";
 
 const app = document.querySelector("#app");
 const loading = document.querySelector("#loading");
@@ -29,6 +35,7 @@ const loading = document.querySelector("#loading");
 const icons = {
   kitchen: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4z"/><path d="M4 10h16M12 10v10M8 6v1M16 6v1"/></svg>`,
   wardrobe: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18H5z"/><path d="M12 3v18M9 11v3M15 11v3"/></svg>`,
+  room: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v14h16"/><path d="M4 19 10 13"/><path d="M10 4v9h10"/></svg>`,
   compare: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M8 7H4v10h4M16 7h4v10h-4"/><path d="m7 10-3 2 3 2m10-4 3 2-3 2"/></svg>`,
   upload: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m-4 4 4-4 4 4"/><path d="M5 14v5h14v-5"/></svg>`,
   export: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4"/><path d="M5 15v5h14v-5"/></svg>`,
@@ -49,6 +56,9 @@ const icons = {
   splitHorizontal: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 12h18"/><path d="m10 9 2-2 2 2m-4 6 2 2 2-2"/></svg>`,
   lockClosed: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>`,
   lockOpen: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.4-2"/></svg>`,
+  plus: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>`,
+  trash: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m-8 3v9a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-9"/></svg>`,
+  flip: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18"/><path d="m4 8 5 4-5 4V8Zm16 0-5 4 5 4V8Z"/></svg>`,
 };
 
 app.innerHTML = `
@@ -151,6 +161,130 @@ app.innerHTML = `
 
     <div class="compare-banner" id="compare-banner">So sánh <span>Mã gốc</span> với <span>Mã đang chọn</span></div>
 
+    <!-- Parametric Modular 3D Room & Wall Builder Panel -->
+    <aside class="room-panel" id="room-panel" aria-label="Không gian và Tường 3D">
+      <div class="room-panel-header">
+        <div>
+          <div class="room-panel-eyebrow">PARAMETRIC ARCHITECTURE</div>
+          <h2 class="room-panel-title">Không gian / Tường</h2>
+        </div>
+        <button type="button" class="room-close-btn" id="room-panel-close" aria-label="Đóng bảng Không gian và Tường">${icons.exit}</button>
+      </div>
+
+      <div class="room-section">
+        <div class="room-section-label-row">
+          <span class="room-section-label">Bố cục nhanh (Presets)</span>
+          <button type="button" class="room-mini-action" id="l-flip-btn" title="Đảo tường góc chữ L (Trái / Phải)">
+            ${icons.flip}<span id="l-flip-label">Góc Trái</span>
+          </button>
+        </div>
+        <div class="room-preset-grid" id="room-preset-grid"></div>
+      </div>
+
+      <div class="room-section" id="room-dims-section">
+        <span class="room-section-label">Kích thước phòng tổng (Mét)</span>
+        <div class="room-dim-row">
+          <label for="room-width-slider">Rộng (W)</label>
+          <input type="range" id="room-width-slider" min="${ROOM_LIMITS.roomWidth.min}" max="${ROOM_LIMITS.roomWidth.max}" step="${ROOM_LIMITS.roomWidth.step}" value="8.2" />
+          <div class="room-num-wrap">
+            <input type="number" id="room-width-input" min="${ROOM_LIMITS.roomWidth.min}" max="${ROOM_LIMITS.roomWidth.max}" step="${ROOM_LIMITS.roomWidth.step}" value="8.2" aria-label="Chiều rộng phòng (m)" />
+            <span>m</span>
+          </div>
+        </div>
+        <div class="room-dim-row">
+          <label for="room-depth-slider">Sâu (D)</label>
+          <input type="range" id="room-depth-slider" min="${ROOM_LIMITS.roomDepth.min}" max="${ROOM_LIMITS.roomDepth.max}" step="${ROOM_LIMITS.roomDepth.step}" value="5.8" />
+          <div class="room-num-wrap">
+            <input type="number" id="room-depth-input" min="${ROOM_LIMITS.roomDepth.min}" max="${ROOM_LIMITS.roomDepth.max}" step="${ROOM_LIMITS.roomDepth.step}" value="5.8" aria-label="Chiều sâu phòng (m)" />
+            <span>m</span>
+          </div>
+        </div>
+        <div class="room-dim-row">
+          <label for="room-height-slider">Cao trần</label>
+          <input type="range" id="room-height-slider" min="${ROOM_LIMITS.roomHeight.min}" max="${ROOM_LIMITS.roomHeight.max}" step="${ROOM_LIMITS.roomHeight.step}" value="3.4" />
+          <div class="room-num-wrap">
+            <input type="number" id="room-height-input" min="${ROOM_LIMITS.roomHeight.min}" max="${ROOM_LIMITS.roomHeight.max}" step="${ROOM_LIMITS.roomHeight.step}" value="3.4" aria-label="Chiều cao trần (m)" />
+            <span>m</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="room-section">
+        <div class="room-section-label-row">
+          <span class="room-section-label">Danh sách Tường & Vách</span>
+          <div class="room-spawn-btns">
+            <button type="button" class="room-spawn-btn" id="add-partition-btn">${icons.plus}<span>Thêm vách ngăn</span></button>
+            <button type="button" class="room-spawn-btn secondary" id="add-column-btn">${icons.plus}<span>Cột</span></button>
+          </div>
+        </div>
+        <div class="room-wall-list" id="room-wall-list"></div>
+      </div>
+
+      <div class="room-section room-toggles">
+        <label class="room-check-row">
+          <input type="checkbox" id="room-cutaway-check" checked />
+          <span>Tự làm mờ tường chắn góc nhìn (Smart Cutaway)</span>
+        </label>
+        <label class="room-check-row">
+          <input type="checkbox" id="room-snap-cabinet-check" checked />
+          <span>Tự động áp hệ tủ sát tường sau</span>
+        </label>
+      </div>
+    </aside>
+
+    <!-- Floating Selected Wall Inspector (in 3D Viewport) -->
+    <section class="wall-inspector" id="wall-inspector" aria-label="Chỉnh sửa tường đang chọn">
+      <div class="wall-inspector-head">
+        <div class="wall-inspector-title-group">
+          <span class="wall-badge-dot"></span>
+          <strong id="wi-label">Tường sau</strong>
+          <button type="button" class="wi-mat-pill" id="wi-mat-pill" title="Chuyển chế độ ốp vật liệu riêng cho tường đang chọn">
+            Màu chung
+          </button>
+        </div>
+        <div class="wall-inspector-head-actions">
+          <button type="button" class="wi-icon-btn" id="wi-hide-btn" title="Ẩn tường này" aria-label="Ẩn tường này">${icons.eyeOff}</button>
+          <button type="button" class="wi-icon-btn danger" id="wi-delete-btn" title="Xóa tường / vách ngăn" aria-label="Xóa tường này">${icons.trash}</button>
+          <button type="button" class="wi-icon-btn" id="wi-close-btn" title="Bỏ chọn tường (Esc)" aria-label="Bỏ chọn tường">${icons.exit}</button>
+        </div>
+      </div>
+
+      <div class="wall-inspector-grid">
+        <label class="wi-field">
+          <span>Chiều dài (m)</span>
+          <input type="number" id="wi-width" min="${ROOM_LIMITS.wallWidth.min}" max="${ROOM_LIMITS.wallWidth.max}" step="0.05" />
+        </label>
+        <label class="wi-field">
+          <span>Chiều cao (m)</span>
+          <input type="number" id="wi-height" min="${ROOM_LIMITS.wallHeight.min}" max="${ROOM_LIMITS.wallHeight.max}" step="0.05" />
+        </label>
+        <label class="wi-field">
+          <span>Độ dày (m)</span>
+          <input type="number" id="wi-thickness" min="${ROOM_LIMITS.wallThickness.min}" max="${ROOM_LIMITS.wallThickness.max}" step="0.02" />
+        </label>
+        <label class="wi-field">
+          <span>Vị trí X (m)</span>
+          <input type="number" id="wi-pos-x" min="${ROOM_LIMITS.wallCoord.min}" max="${ROOM_LIMITS.wallCoord.max}" step="0.05" />
+        </label>
+        <label class="wi-field">
+          <span>Vị trí Z (m)</span>
+          <input type="number" id="wi-pos-z" min="${ROOM_LIMITS.wallCoord.min}" max="${ROOM_LIMITS.wallCoord.max}" step="0.05" />
+        </label>
+        <div class="wi-field wi-rot-field">
+          <span>Góc xoay (°)</span>
+          <div class="wi-rot-controls">
+            <input type="number" id="wi-rot" min="-180" max="180" step="15" />
+            <button type="button" class="wi-step-btn" id="wi-rot-45" title="Xoay nhanh +45°">+45°</button>
+            <button type="button" class="wi-step-btn" id="wi-rot-90" title="Xoay nhanh +90°">+90°</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live Floating 3D Dimension Badge -->
+    <div class="wall-dim-badge" id="wall-dim-badge" aria-hidden="true"></div>
+
+    <!-- Physical Sample Board / Die-Cut Studio Overlays -->
     <section class="diecut-zone-bar" id="diecut-zone-bar" aria-label="Vùng khoét lỗ ướm tấm mẫu MDF">
       <div class="diecut-zone-pills" id="diecut-zone-pills"></div>
     </section>
@@ -170,7 +304,7 @@ app.innerHTML = `
         <button type="button" class="dc-tool-btn" id="dc-reset-btn" data-tooltip="Đặt lại vị trí tấm (0, 0)" aria-label="Đặt lại vị trí tấm mẫu">
           ${icons.moveReset}
         </button>
-        <button type="button" class="dc-tool-btn dc-rotate-btn" id="dc-rotate-btn" data-tooltip="Xoay hướng vân 90° (R)" aria-label="Xoay hướng vân 90 độ">
+        <button type="button" class="dc-tool-btn dc-rotate-btn" id="dc-rotate-btn" data-tooltip="Xoay hướng vân 90°" aria-label="Xoay hướng vân 90 độ">
           ${icons.rotateGrain}
           <span id="dc-grain-badge">0° · Vân ngang</span>
         </button>
@@ -202,6 +336,7 @@ app.innerHTML = `
         <button class="tool-button" data-scene="wardrobe" data-tooltip="Phối cảnh tủ áo" aria-label="Hiển thị phối cảnh tủ áo" aria-pressed="false">${icons.wardrobe}</button>
       </div>
       <div class="tool-group">
+        <button class="tool-button" id="room-builder-button" data-tooltip="Không gian / Tường (B)" aria-label="Mở bảng Không gian và Tường 3D" aria-pressed="false">${icons.room}</button>
         <button class="tool-button" id="diecut-button" data-tooltip="Ướm tấm mẫu MDF (D)" aria-label="Bật chế độ Ướm Tấm Mẫu MDF" aria-pressed="false">${icons.diecut}</button>
         <button class="tool-button" id="compare-button" data-tooltip="So sánh mã màu" aria-label="So sánh mã gốc và mã đang chọn" aria-pressed="false">${icons.compare}</button>
         <button class="tool-button" id="upload-button" data-tooltip="Tải texture tủ" aria-label="Tải texture tủ PNG, WebP hoặc JPEG">${icons.upload}</button>
@@ -214,7 +349,7 @@ app.innerHTML = `
     <input id="wall-upload" type="file" accept="image/png,image/webp,image/jpeg" hidden />
     <input id="floor-upload" type="file" accept="image/png,image/webp,image/jpeg" hidden />
 
-    <div class="orbit-hint" id="orbit-hint">${icons.orbit}<span>Kéo để xoay · Cuộn để phóng to</span></div>
+    <div class="orbit-hint" id="orbit-hint">${icons.orbit}<span>Kéo để xoay · Nhấn vào tường để chỉnh kích thước</span></div>
 
     <section class="catalog-dock" id="catalog-dock" aria-label="Bảng chọn vật liệu">
       <div class="dock-topline">
@@ -259,12 +394,30 @@ const store = createCatalogStore({
   activeFloor: FLOOR_SWATCHES[0].id,
   compareMode: false,
   clientMode: false,
+  dieCutMode: false,
+});
+
+const roomStore = createRoomStore({
+  preset: "l-shape",
+  roomWidth: 8.2,
+  roomDepth: 5.8,
+  roomHeight: 3.4,
+});
+
+const dieCutStore = createDieCutStudioStore({
+  cabinet: MATERIALS[0].id,
+  wall: WALL_SWATCHES[0].id,
+  floor: "floor-oak",
 });
 
 const uiVisibility = createUiVisibilityStore();
 
 let activeChannel = "cabinet";
 const activeTabs = { cabinet: "wood", wall: "paint", floor: "studio" };
+const dieCutTabs = { cabinet: "wood", wall: "wood", floor: "wood" };
+let roomPanelOpen = false;
+let perWallMaterialMode = false;
+
 let materials = [...MATERIALS];
 const wallSwatches = [...WALL_SWATCHES];
 const floorSwatches = [...FLOOR_SWATCHES];
@@ -274,6 +427,8 @@ let toastTimer;
 let colorToastTimer;
 
 const materialThumbnails = new Map();
+const appShell = document.querySelector(".app-shell");
+const sceneHost = document.querySelector("#scene-host");
 const materialTitle = document.querySelector("#material-title");
 const materialCode = document.querySelector("#material-code");
 const materialFinish = document.querySelector("#material-finish");
@@ -286,7 +441,6 @@ const compareBanner = document.querySelector("#compare-banner");
 const clientButton = document.querySelector("#client-button");
 const clientActions = document.querySelector("#client-actions");
 const orbitHint = document.querySelector("#orbit-hint");
-const appShell = document.querySelector(".app-shell");
 const exportButton = document.querySelector("#export-button");
 const uploadButton = document.querySelector("#upload-button");
 const uploadInput = document.querySelector("#texture-upload");
@@ -313,17 +467,143 @@ const zenToggleBtn = document.querySelector("#zen-toggle-btn");
 const zenRestoreBtn = document.querySelector("#zen-restore-btn");
 const hudSwitchInputs = Array.from(document.querySelectorAll("[data-hud-key]"));
 
+// Room & Wall Builder Elements
+const roomBuilderBtn = document.querySelector("#room-builder-button");
+const roomPanel = document.querySelector("#room-panel");
+const roomPanelClose = document.querySelector("#room-panel-close");
+const roomPresetGrid = document.querySelector("#room-preset-grid");
+const lFlipBtn = document.querySelector("#l-flip-btn");
+const lFlipLabel = document.querySelector("#l-flip-label");
+const roomDimsSection = document.querySelector("#room-dims-section");
+const roomWidthSlider = document.querySelector("#room-width-slider");
+const roomWidthInput = document.querySelector("#room-width-input");
+const roomDepthSlider = document.querySelector("#room-depth-slider");
+const roomDepthInput = document.querySelector("#room-depth-input");
+const roomHeightSlider = document.querySelector("#room-height-slider");
+const roomHeightInput = document.querySelector("#room-height-input");
+const addPartitionBtn = document.querySelector("#add-partition-btn");
+const addColumnBtn = document.querySelector("#add-column-btn");
+const roomWallList = document.querySelector("#room-wall-list");
+const roomCutawayCheck = document.querySelector("#room-cutaway-check");
+const roomSnapCabinetCheck = document.querySelector("#room-snap-cabinet-check");
+
+// Selected Wall Floating Inspector Elements
+const wallInspector = document.querySelector("#wall-inspector");
+const wiLabel = document.querySelector("#wi-label");
+const wiMatPill = document.querySelector("#wi-mat-pill");
+const wiHideBtn = document.querySelector("#wi-hide-btn");
+const wiDeleteBtn = document.querySelector("#wi-delete-btn");
+const wiCloseBtn = document.querySelector("#wi-close-btn");
+const wiWidth = document.querySelector("#wi-width");
+const wiHeight = document.querySelector("#wi-height");
+const wiThickness = document.querySelector("#wi-thickness");
+const wiPosX = document.querySelector("#wi-pos-x");
+const wiPosZ = document.querySelector("#wi-pos-z");
+const wiRot = document.querySelector("#wi-rot");
+const wiRot45 = document.querySelector("#wi-rot-45");
+const wiRot90 = document.querySelector("#wi-rot-90");
+const wallDimBadge = document.querySelector("#wall-dim-badge");
+
+// Die-Cut Studio Mode Elements
+const studioModeSwitch = document.querySelector("#studio-mode-switch");
+const diecutButton = document.querySelector("#diecut-button");
+const diecutZoneBar = document.querySelector("#diecut-zone-bar");
+const diecutZonePills = document.querySelector("#diecut-zone-pills");
+const diecutSplitLayer = document.querySelector("#diecut-split-layer");
+const diecutToolbar = document.querySelector("#diecut-toolbar");
+const dcZoneChip = document.querySelector("#dc-zone-chip");
+const dcSlotPills = document.querySelector("#dc-slot-pills");
+const dcSlotA = document.querySelector("#dc-slot-a");
+const dcSlotB = document.querySelector("#dc-slot-b");
+const dcSingleCode = document.querySelector("#dc-single-code");
+const dcResetBtn = document.querySelector("#dc-reset-btn");
+const dcRotateBtn = document.querySelector("#dc-rotate-btn");
+const dcGrainBadge = document.querySelector("#dc-grain-badge");
+const dcScaleSlider = document.querySelector("#dc-scale-slider");
+const dcScaleValue = document.querySelector("#dc-scale-value");
+const dcSplitBtn = document.querySelector("#dc-split-btn");
+const dcSplitAxisBtn = document.querySelector("#dc-split-axis-btn");
+const dcLockBtn = document.querySelector("#dc-lock-btn");
+
+function allCollections() {
+  return { materials, wall: wallSwatches, floor: floorSwatches };
+}
+
+function isDieCutEnabled() {
+  return Boolean(store.state.dieCutMode);
+}
+
 function selectedMaterial() {
+  if (isDieCutEnabled()) {
+    const slab = dieCutStore.getActiveSlab();
+    const found = resolveAnySwatch(slab.swatchId, allCollections());
+    if (found) {
+      if (found.sourceMaterialId) {
+        return materials.find((m) => m.id === found.sourceMaterialId) ?? materials[0];
+      }
+      if (found.description) return found;
+    }
+  }
   return materials.find((material) => material.id === store.state.activeMaterial) ?? materials[0];
 }
 
 function channelCollection(channel) {
+  if (isDieCutEnabled()) {
+    if (channel === "wall") return [...materials, ...wallSwatches];
+    if (channel === "floor") return [...materials, ...floorSwatches];
+    return materials;
+  }
   if (channel === "wall") return wallSwatches;
   if (channel === "floor") return floorSwatches;
   return materials;
 }
 
+function getTabsForChannel(channel) {
+  if (isDieCutEnabled()) {
+    const mdfTabs = [
+      { id: "wood", label: "VÂN GỖ" },
+      { id: "solid", label: "ĐƠN SẮC" },
+      { id: "stone", label: "VÂN ĐÁ" },
+    ];
+    if (channel === "wall") {
+      return [...mdfTabs, { id: "paint", label: "SƠN TRƠN" }, { id: "texture", label: "BÊ TÔNG / ĐÁ" }];
+    }
+    if (channel === "floor") {
+      return [...mdfTabs, { id: "floor", label: "SÀN" }, { id: "studio", label: "NỀN STUDIO" }];
+    }
+    return mdfTabs;
+  }
+  // In 3D mode, also allow wood/stone wall cladding when a wall is selected in Per-Wall Material mode
+  if (channel === "wall" && perWallMaterialMode && roomStore.getSnapshot().selectedWallId) {
+    return [
+      ...CHANNELS.wall.tabs,
+      { id: "wood", label: "VÂN GỖ ỐP VÁCH" },
+      { id: "stone", label: "VÂN ĐÁ ỐP VÁCH" },
+    ];
+  }
+  return CHANNELS[channel].tabs;
+}
+
+function getActiveTabForChannel(channel) {
+  const tabs = getTabsForChannel(channel);
+  const map = isDieCutEnabled() ? dieCutTabs : activeTabs;
+  if (!tabs.some((t) => t.id === map[channel])) {
+    map[channel] = tabs[0].id;
+  }
+  return map[channel];
+}
+
 function selectedSwatch(channel) {
+  if (isDieCutEnabled()) {
+    const slab = dieCutStore.getActiveSlab(channel);
+    return resolveAnySwatch(slab.swatchId, allCollections());
+  }
+  if (channel === "wall" && perWallMaterialMode) {
+    const selectedWall = roomStore.getWall();
+    if (selectedWall?.materialId) {
+      return resolveAnySwatch(selectedWall.materialId, allCollections());
+    }
+  }
   const key = channel === "wall" ? "activeWall" : channel === "floor" ? "activeFloor" : "activeMaterial";
   return findSwatch(channelCollection(channel), store.state[key]);
 }
@@ -369,6 +649,19 @@ function swatchThumbnail(swatch) {
 }
 
 function updateMaterialInfo() {
+  if (isDieCutEnabled()) {
+    const slab = dieCutStore.getActiveSlab();
+    const swatch = resolveAnySwatch(slab.swatchId, allCollections());
+    const label = getSwatchLabel(swatch);
+    formatTitle(label);
+    materialCode.textContent = swatch.code ?? "MDF";
+    materialCodeCompact.textContent = swatch.code ?? "MDF";
+    const category = swatch.category ?? "solid";
+    materialFinish.textContent = `${finishName(swatch)} · ${getGrainLabel(slab.rotation, category)}`;
+    materialDescription.textContent = swatch.description
+      ?? "Tấm mẫu vật liệu đang ướm trực tiếp phía sau khung cắt kiến trúc. Kéo trên vùng mở để canh vân gỗ hoặc đường vân đá.";
+    return;
+  }
   const material = selectedMaterial();
   formatTitle(material.name);
   materialCode.textContent = material.code;
@@ -377,18 +670,39 @@ function updateMaterialInfo() {
   materialDescription.textContent = material.description;
 }
 
+function formatZoneSummaryCode(zoneState) {
+  const col = allCollections();
+  const a = resolveAnySwatch(zoneState.primary.swatchId, col)?.code ?? "A";
+  if (!zoneState.splitEnabled) return a;
+  const b = resolveAnySwatch(zoneState.secondary.swatchId, col)?.code ?? "B";
+  return `${a}|${b}`;
+}
+
 function updateComboSummary() {
+  if (isDieCutEnabled()) {
+    const snap = dieCutStore.getSnapshot();
+    comboSummary.textContent = `Ướm mẫu: Tủ ${formatZoneSummaryCode(snap.zones.cabinet)} · Vách ${formatZoneSummaryCode(snap.zones.wall)} · Nền ${formatZoneSummaryCode(snap.zones.floor)}`;
+    comboSummary.title = comboSummary.textContent;
+    return;
+  }
   const cabinet = selectedMaterial();
-  const wall = selectedSwatch("wall");
-  const floor = selectedSwatch("floor");
+  const wall = findSwatch(wallSwatches, store.state.activeWall);
+  const floor = findSwatch(floorSwatches, store.state.activeFloor);
   comboSummary.textContent = `Tủ ${cabinet.code} · Tường ${getSwatchLabel(wall)} · Nền ${getSwatchLabel(floor)}`;
   comboSummary.title = comboSummary.textContent;
 }
 
+function getPoolForChannel(channel) {
+  if (!isDieCutEnabled() && channel === "wall" && perWallMaterialMode && roomStore.getSnapshot().selectedWallId) {
+    return [...wallSwatches, ...materials];
+  }
+  return channelCollection(channel);
+}
+
 function updateDockCaption() {
-  const collection = channelCollection(activeChannel);
+  const collection = getPoolForChannel(activeChannel);
   const swatch = selectedSwatch(activeChannel);
-  const index = collection.findIndex((item) => item.id === swatch.id) + 1;
+  const index = Math.max(1, collection.findIndex((item) => item.id === swatch.id) + 1);
   dockCaption.textContent = `${String(index).padStart(2, "0")} / ${String(collection.length).padStart(2, "0")} · ${swatch.code}`;
 }
 
@@ -406,9 +720,10 @@ function renderPresets() {
 
 function renderTabs() {
   const fragment = document.createDocumentFragment();
-  CHANNELS[activeChannel].tabs.forEach((tab) => {
+  const currentTab = getActiveTabForChannel(activeChannel);
+  getTabsForChannel(activeChannel).forEach((tab) => {
     const button = document.createElement("button");
-    const active = tab.id === activeTabs[activeChannel];
+    const active = tab.id === currentTab;
     button.className = `category-tab${active ? " active" : ""}`;
     button.dataset.tab = tab.id;
     button.setAttribute("role", "tab");
@@ -420,15 +735,21 @@ function renderTabs() {
 }
 
 function renderSwatches() {
-  const collection = channelCollection(activeChannel);
-  const visible = collection.filter((item) => activeChannel === "cabinet"
-    ? item.category === activeTabs.cabinet
-    : item.tab === activeTabs[activeChannel]);
+  const currentTab = getActiveTabForChannel(activeChannel);
+  const pool = getPoolForChannel(activeChannel);
+
+  const visible = pool.filter((item) => {
+    if (currentTab === "wood" || currentTab === "solid" || currentTab === "stone") {
+      return item.category === currentTab;
+    }
+    return item.tab === currentTab;
+  });
+
   const selected = selectedSwatch(activeChannel);
   const fragment = document.createDocumentFragment();
 
   visible.forEach((swatch) => {
-    const isSelected = swatch.id === selected.id;
+    const isSelected = swatch.id === selected?.id;
     const button = document.createElement("button");
     button.className = `swatch${isSelected ? " selected" : ""}`;
     button.dataset.swatchId = swatch.id;
@@ -437,8 +758,9 @@ function renderSwatches() {
     button.setAttribute("aria-pressed", String(isSelected));
 
     const image = document.createElement("span");
-    image.className = `swatch-image${swatch.type === "color" ? " solid-swatch" : ""}`;
-    if (swatch.type === "color") image.style.backgroundColor = swatch.value;
+    const isPureColor = swatch.type === "color" && !swatch.sourceMaterialId && !swatch.pattern;
+    image.className = `swatch-image${isPureColor ? " solid-swatch" : ""}`;
+    if (isPureColor) image.style.backgroundColor = swatch.value;
     else image.style.backgroundImage = `url("${swatchThumbnail(swatch)}")`;
     const check = document.createElement("span");
     check.className = "swatch-check";
@@ -462,67 +784,477 @@ function syncChannelTools() {
   wallColorTool.hidden = activeChannel !== "wall";
   wallUploadButton.hidden = activeChannel !== "wall";
   floorUploadButton.hidden = activeChannel !== "floor";
-  const wall = selectedSwatch("wall");
+  const wall = findSwatch(wallSwatches, store.state.activeWall);
   wallColorPicker.value = wall.type === "color" ? wall.value : "#f5f2eb";
+}
+
+/* ============================================================================
+ * Parametric Room & Wall Builder UI Sync
+ * ========================================================================== */
+function renderRoomPresetButtons() {
+  const snap = roomStore.getSnapshot();
+  const fragment = document.createDocumentFragment();
+  ROOM_PRESETS.forEach((preset) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    const isActive = snap.preset === preset.id;
+    btn.className = `room-preset-btn${isActive ? " active" : ""}`;
+    btn.dataset.roomPreset = preset.id;
+    btn.setAttribute("aria-pressed", String(isActive));
+    btn.innerHTML = `<strong>${preset.label}</strong><small>${preset.description}</small>`;
+    fragment.append(btn);
+  });
+  roomPresetGrid.replaceChildren(fragment);
+}
+
+function syncRoomBuilderUi() {
+  const snap = roomStore.getSnapshot();
+  const dieCut = isDieCutEnabled();
+  const showPanel = roomPanelOpen && !dieCut && !store.state.clientMode;
+
+  roomPanel.classList.toggle("open", showPanel);
+  roomBuilderBtn.classList.toggle("active", showPanel);
+  roomBuilderBtn.setAttribute("aria-pressed", String(showPanel));
+
+  renderRoomPresetButtons();
+  lFlipBtn.hidden = snap.preset !== "l-shape";
+  lFlipLabel.textContent = snap.lShapeSide === "right" ? "Góc Phải" : "Góc Trái";
+  roomDimsSection.classList.toggle("dimmed", snap.preset === "cyclorama");
+
+  if (document.activeElement !== roomWidthSlider) roomWidthSlider.value = String(snap.roomWidth);
+  if (document.activeElement !== roomWidthInput) roomWidthInput.value = snap.roomWidth.toFixed(1);
+  if (document.activeElement !== roomDepthSlider) roomDepthSlider.value = String(snap.roomDepth);
+  if (document.activeElement !== roomDepthInput) roomDepthInput.value = snap.roomDepth.toFixed(1);
+  if (document.activeElement !== roomHeightSlider) roomHeightSlider.value = String(snap.roomHeight);
+  if (document.activeElement !== roomHeightInput) roomHeightInput.value = snap.roomHeight.toFixed(2);
+
+  roomCutawayCheck.checked = snap.autoCutaway;
+  roomSnapCabinetCheck.checked = snap.snapFurniture;
+
+  // Render Wall List inside Room Panel
+  const wallFrag = document.createDocumentFragment();
+  snap.walls.forEach((wall) => {
+    const row = document.createElement("div");
+    const isSelected = wall.id === snap.selectedWallId;
+    row.className = `room-wall-item${isSelected ? " selected" : ""}${!wall.visible ? " is-hidden" : ""}`;
+    row.dataset.wallSelect = wall.id;
+
+    const info = document.createElement("button");
+    info.type = "button";
+    info.className = "room-wall-select-btn";
+    info.dataset.wallSelect = wall.id;
+    const customSwatch = wall.materialId ? resolveAnySwatch(wall.materialId, allCollections()) : null;
+    const matTag = customSwatch ? ` · ${customSwatch.code}` : "";
+    info.innerHTML = `
+      <span class="rw-name">${wall.label}</span>
+      <span class="rw-dims">${wall.width.toFixed(2)} × ${wall.height.toFixed(2)} m${matTag}</span>
+    `;
+
+    const actions = document.createElement("div");
+    actions.className = "room-wall-actions";
+
+    const visBtn = document.createElement("button");
+    visBtn.type = "button";
+    visBtn.className = "rw-icon-btn";
+    visBtn.dataset.wallToggleVis = wall.id;
+    visBtn.title = wall.visible ? "Ẩn tường này" : "Hiện tường này";
+    visBtn.setAttribute("aria-label", visBtn.title);
+    visBtn.innerHTML = wall.visible ? icons.eye : icons.eyeOff;
+    actions.append(visBtn);
+
+    if (wall.role === "partition" || wall.role === "column") {
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "rw-icon-btn danger";
+      delBtn.dataset.wallDelete = wall.id;
+      delBtn.title = "Xóa vách ngăn";
+      delBtn.setAttribute("aria-label", "Xóa vách ngăn");
+      delBtn.innerHTML = icons.trash;
+      actions.append(delBtn);
+    }
+
+    row.append(info, actions);
+    wallFrag.append(row);
+  });
+  roomWallList.replaceChildren(wallFrag);
+
+  // Sync Selected Wall Floating Inspector
+  const selectedWall = snap.walls.find((w) => w.id === snap.selectedWallId && w.visible);
+  const showInspector = Boolean(selectedWall) && !dieCut && !store.state.clientMode && !store.state.compareMode;
+  wallInspector.classList.toggle("visible", showInspector);
+
+  if (selectedWall) {
+    wiLabel.textContent = selectedWall.label;
+    const customMat = selectedWall.materialId ? resolveAnySwatch(selectedWall.materialId, allCollections()) : null;
+    wiMatPill.classList.toggle("active", perWallMaterialMode || Boolean(customMat));
+    wiMatPill.textContent = customMat
+      ? `Ốp riêng: ${customMat.code}`
+      : perWallMaterialMode
+        ? "Đang chọn màu riêng…"
+        : "Màu tường chung";
+
+    if (document.activeElement !== wiWidth) wiWidth.value = selectedWall.width.toFixed(2);
+    if (document.activeElement !== wiHeight) wiHeight.value = selectedWall.height.toFixed(2);
+    if (document.activeElement !== wiThickness) wiThickness.value = selectedWall.thickness.toFixed(2);
+    if (document.activeElement !== wiPosX) wiPosX.value = selectedWall.position[0].toFixed(2);
+    if (document.activeElement !== wiPosZ) wiPosZ.value = selectedWall.position[2].toFixed(2);
+    if (document.activeElement !== wiRot) wiRot.value = String(Math.round(radToDeg(selectedWall.rotationY)));
+  } else {
+    perWallMaterialMode = false;
+  }
+}
+
+function handleWallBadgeUpdate(payload) {
+  if (!payload || isDieCutEnabled() || store.state.clientMode || store.state.compareMode) {
+    wallDimBadge.classList.remove("visible", "dragging");
+    return;
+  }
+  const { wall, x, y, dragging, angleDeg } = payload;
+  const clampedX = Math.max(90, Math.min(window.innerWidth - 90, x));
+  const clampedY = Math.max(78, Math.min(window.innerHeight - 220, y));
+  wallDimBadge.style.left = `${Math.round(clampedX)}px`;
+  wallDimBadge.style.top = `${Math.round(clampedY)}px`;
+  wallDimBadge.textContent = `${wall.width.toFixed(2)} m × ${wall.height.toFixed(2)} m · ${Math.round(angleDeg)}°`;
+  wallDimBadge.classList.add("visible");
+  wallDimBadge.classList.toggle("dragging", Boolean(dragging));
+}
+
+/* ============================================================================
+ * Physical Sample Board / Die-Cut Studio UI Sync & 60fps Interactions
+ * ========================================================================== */
+function renderDieCutZoneBar() {
+  const snap = dieCutStore.getSnapshot();
+  const col = allCollections();
+  const frag = document.createDocumentFragment();
+
+  CUTOUT_ZONES.forEach((meta) => {
+    const zState = snap.zones[meta.id];
+    const isActive = snap.activeZone === meta.id;
+    const pill = document.createElement("div");
+    pill.className = `dc-zone-card${isActive ? " active" : ""}${!zState.unlocked ? " locked" : ""}`;
+
+    const selectBtn = document.createElement("button");
+    selectBtn.type = "button";
+    selectBtn.className = "dc-zone-select";
+    selectBtn.dataset.dcZone = meta.id;
+    const primarySwatch = resolveAnySwatch(zState.primary.swatchId, col);
+    const secondarySwatch = resolveAnySwatch(zState.secondary.swatchId, col);
+    const codeText = zState.splitEnabled
+      ? `${primarySwatch?.code ?? "A"} | ${secondarySwatch?.code ?? "B"}`
+      : `${primarySwatch?.code ?? "MDF"} · ${zState.primary.rotation}°`;
+
+    selectBtn.innerHTML = `
+      <span class="dc-zone-name">${meta.label}</span>
+      <span class="dc-zone-meta">${zState.unlocked ? codeText : `${codeText} · Đã khóa`}</span>
+    `;
+
+    const lockBtn = document.createElement("button");
+    lockBtn.type = "button";
+    lockBtn.className = `dc-zone-lock-btn${zState.unlocked ? " unlocked" : " is-locked"}`;
+    lockBtn.dataset.dcZoneLock = meta.id;
+    lockBtn.title = zState.unlocked ? "Đang mở khoét lỗ (Nhấn để khóa cố định)" : "Đang khóa cố định (Nhấn để mở trượt mẫu)";
+    lockBtn.setAttribute("aria-label", lockBtn.title);
+    lockBtn.setAttribute("aria-pressed", String(!zState.unlocked));
+    lockBtn.innerHTML = zState.unlocked ? icons.lockOpen : icons.lockClosed;
+
+    pill.append(selectBtn, lockBtn);
+    frag.append(pill);
+  });
+
+  diecutZonePills.replaceChildren(frag);
+}
+
+function positionDieCutToolbar() {
+  const snap = dieCutStore.getSnapshot();
+  if (!snap.enabled || store.state.clientMode) {
+    diecutToolbar.classList.remove("visible", "is-dragging-board");
+    return;
+  }
+
+  diecutToolbar.classList.add("visible");
+  diecutToolbar.classList.toggle("is-dragging-board", Boolean(snap.dragging));
+
+  const rect = catalog?.getCutoutZoneRect(snap.activeZone);
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const tbWidth = Math.min(460, vw - 32);
+
+  let targetX = vw * 0.5;
+  let targetY = 148;
+
+  if (rect && rect.visible) {
+    targetX = rect.centerX;
+    // Place floating mini-toolbar near the top/bottom edge of the active cutout zone without covering center drag area
+    const preferredAbove = rect.top - 52;
+    const preferredInsideTop = Math.max(134, rect.top + 16);
+    targetY = preferredAbove >= 132 ? preferredAbove : Math.min(vh - 245, preferredInsideTop);
+  }
+
+  const clampedX = Math.max(tbWidth * 0.5 + 20, Math.min(vw - tbWidth * 0.5 - 84, targetX));
+  const clampedY = Math.max(128, Math.min(vh - 236, targetY));
+
+  diecutToolbar.style.left = `${Math.round(clampedX)}px`;
+  diecutToolbar.style.top = `${Math.round(clampedY)}px`;
+}
+
+function renderDieCutSplitHandles() {
+  const snap = dieCutStore.getSnapshot();
+  if (!snap.enabled || store.state.clientMode) {
+    diecutSplitLayer.replaceChildren();
+    return;
+  }
+
+  const col = allCollections();
+  const frag = document.createDocumentFragment();
+
+  CUTOUT_ZONES.forEach((meta) => {
+    const zState = snap.zones[meta.id];
+    if (!zState.splitEnabled) return;
+
+    const rect = catalog?.getCutoutZoneRect(meta.id);
+    if (!rect || !rect.visible) return;
+
+    const container = document.createElement("div");
+    const isVert = zState.splitOrientation === "vertical";
+    container.className = `dc-split-box ${isVert ? "vertical" : "horizontal"}${snap.activeZone === meta.id ? " active" : ""}`;
+    container.style.left = `${Math.round(rect.left)}px`;
+    container.style.top = `${Math.round(rect.top)}px`;
+    container.style.width = `${Math.round(rect.width)}px`;
+    container.style.height = `${Math.round(rect.height)}px`;
+
+    const line = document.createElement("div");
+    line.className = "dc-split-line";
+    if (isVert) {
+      line.style.left = `${(zState.splitRatio * 100).toFixed(2)}%`;
+    } else {
+      line.style.top = `${(zState.splitRatio * 100).toFixed(2)}%`;
+    }
+
+    const handle = document.createElement("button");
+    handle.type = "button";
+    handle.className = "dc-split-handle";
+    handle.dataset.splitZone = meta.id;
+    handle.title = "Kéo để so sánh 2 tấm mẫu · Nhấp đúp để đổi chiều Dọc/Ngang";
+    handle.setAttribute("aria-label", `Thanh chia so sánh vùng ${meta.shortLabel}`);
+
+    const codeA = resolveAnySwatch(zState.primary.swatchId, col)?.code ?? "A";
+    const codeB = resolveAnySwatch(zState.secondary.swatchId, col)?.code ?? "B";
+    handle.innerHTML = `
+      <span class="dc-split-tag">${codeA}</span>
+      <span class="dc-split-grip">${isVert ? "⇔" : "⇕"}</span>
+      <span class="dc-split-tag">${codeB}</span>
+    `;
+
+    line.append(handle);
+    container.append(line);
+    frag.append(container);
+  });
+
+  diecutSplitLayer.replaceChildren(frag);
+}
+
+function syncDieCutUi() {
+  const snap = dieCutStore.getSnapshot();
+  const enabled = snap.enabled;
+  appShell.classList.toggle("diecut-active", enabled);
+
+  studioModeSwitch.querySelectorAll("[data-studio-mode]").forEach((btn) => {
+    const active = (btn.dataset.studioMode === "diecut") === enabled;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-pressed", String(active));
+  });
+  diecutButton.classList.toggle("active", enabled);
+  diecutButton.setAttribute("aria-pressed", String(enabled));
+
+  diecutZoneBar.classList.toggle("visible", enabled && !store.state.clientMode);
+  if (!enabled) {
+    diecutToolbar.classList.remove("visible", "is-dragging-board");
+    diecutSplitLayer.replaceChildren();
+    return;
+  }
+
+  renderDieCutZoneBar();
+
+  const activeMeta = CUTOUT_ZONES.find((z) => z.id === snap.activeZone) ?? CUTOUT_ZONES[0];
+  const zState = snap.zones[activeMeta.id];
+  const activeSlab = dieCutStore.getActiveSlab(activeMeta.id);
+  const col = allCollections();
+  const activeSwatch = resolveAnySwatch(activeSlab.swatchId, col);
+  const swA = resolveAnySwatch(zState.primary.swatchId, col);
+  const swB = resolveAnySwatch(zState.secondary.swatchId, col);
+
+  dcZoneChip.textContent = activeMeta.shortLabel;
+  dcSlotPills.hidden = !zState.splitEnabled;
+  dcSingleCode.hidden = zState.splitEnabled;
+  dcSingleCode.textContent = activeSwatch?.code ?? "MDF";
+
+  dcSlotA.textContent = `A: ${swA?.code ?? "A"}`;
+  dcSlotB.textContent = `B: ${swB?.code ?? "B"}`;
+  dcSlotA.classList.toggle("active", zState.activeSlot === "primary");
+  dcSlotB.classList.toggle("active", zState.activeSlot === "secondary");
+
+  dcGrainBadge.textContent = getGrainLabel(activeSlab.rotation, activeSwatch?.category ?? "wood");
+  dcScaleSlider.value = String(activeSlab.scale);
+  dcScaleValue.textContent = `${activeSlab.scale.toFixed(2)}×`;
+
+  dcRotateBtn.disabled = !zState.unlocked;
+  dcResetBtn.disabled = !zState.unlocked;
+  dcScaleSlider.disabled = !zState.unlocked;
+
+  dcSplitBtn.classList.toggle("active", zState.splitEnabled);
+  dcSplitBtn.setAttribute("aria-pressed", String(zState.splitEnabled));
+  dcSplitAxisBtn.hidden = !zState.splitEnabled;
+  dcSplitAxisBtn.innerHTML = zState.splitOrientation === "vertical" ? icons.splitHorizontal : icons.splitZone;
+
+  dcLockBtn.classList.toggle("active", !zState.unlocked);
+  dcLockBtn.setAttribute("aria-pressed", String(!zState.unlocked));
+  dcLockBtn.innerHTML = zState.unlocked ? icons.lockOpen : icons.lockClosed;
+  dcLockBtn.dataset.tooltip = zState.unlocked ? "Khóa cố định vùng này" : "Mở khóa để trượt tấm mẫu";
+
+  positionDieCutToolbar();
+  renderDieCutSplitHandles();
+}
+
+function setDieCutMode(enabled) {
+  const next = Boolean(enabled);
+  if (next) {
+    roomPanelOpen = false;
+    roomStore.selectWall(null);
+    dieCutStore.setEnabled(true, {
+      cabinet: store.state.activeMaterial,
+      wall: store.state.activeWall,
+      floor: store.state.activeFloor,
+    });
+    store.update({ dieCutMode: true, compareMode: false });
+    activeChannel = dieCutStore.getSnapshot().activeZone;
+    orbitHint.innerHTML = `${icons.moveReset}<span>Kéo trên vùng cắt để trượt tấm mẫu MDF · Cuộn để thu phóng tỷ lệ</span>`;
+    orbitHint.classList.remove("hidden");
+  } else {
+    dieCutStore.setEnabled(false);
+    store.update({ dieCutMode: false });
+    orbitHint.innerHTML = `${icons.orbit}<span>Kéo để xoay · Nhấn vào tường để chỉnh kích thước</span>`;
+  }
+  renderTabs();
+  renderSwatches();
+  syncInterface();
 }
 
 function syncInterface() {
   const state = store.getSnapshot();
+  const dieCut = Boolean(state.dieCutMode);
+
   updateMaterialInfo();
   updateComboSummary();
   updateDockCaption();
   syncChannelTools();
+  syncRoomBuilderUi();
+  syncDieCutUi();
+
+  const currentSelected = selectedSwatch(activeChannel);
   swatchList.querySelectorAll(".swatch").forEach((swatch) => {
-    const selected = swatch.dataset.swatchId === selectedSwatch(activeChannel).id;
+    const selected = swatch.dataset.swatchId === currentSelected?.id;
     swatch.classList.toggle("selected", selected);
     swatch.setAttribute("aria-pressed", String(selected));
   });
+
   channelSegments.querySelectorAll(".channel-segment").forEach((button) => {
     const active = button.dataset.channel === activeChannel;
     button.classList.toggle("active", active);
     button.setAttribute("aria-selected", String(active));
   });
+
   presetRow.querySelectorAll(".preset-button").forEach((button) => {
     const preset = ENVIRONMENT_PRESETS.find((item) => item.id === button.dataset.preset);
-    const active = preset?.cabinet === state.activeMaterial
+    const active = !dieCut
+      && preset?.cabinet === state.activeMaterial
       && preset?.wall === state.activeWall
       && preset?.floor === state.activeFloor;
     button.classList.toggle("active", active);
   });
-  sceneEyebrow.textContent = state.activeCabinet === "kitchen" ? "KITCHEN COMPOSITION" : "WARDROBE COMPOSITION";
+
+  if (dieCut) {
+    sceneEyebrow.textContent = "DIE-CUT SAMPLE STUDIO · ƯỚM TẤM MẪU";
+  } else {
+    sceneEyebrow.textContent = state.activeCabinet === "kitchen" ? "KITCHEN COMPOSITION" : "WARDROBE COMPOSITION";
+  }
+
   document.querySelectorAll("[data-scene]").forEach((button) => {
     const active = button.dataset.scene === state.activeCabinet;
     button.classList.toggle("active", active);
     button.setAttribute("aria-pressed", String(active));
   });
+
   compareButton.classList.toggle("active", state.compareMode);
   compareButton.setAttribute("aria-pressed", String(state.compareMode));
   compareButton.dataset.tooltip = state.compareMode ? "Thoát so sánh" : "So sánh mã màu";
-  compareBanner.classList.toggle("visible", state.compareMode);
+  compareBanner.classList.toggle("visible", state.compareMode && !dieCut);
+
   appShell.classList.toggle("client-view", state.clientMode);
   clientActions.classList.toggle("visible", state.clientMode);
   clientButton.classList.toggle("active", state.clientMode);
   clientButton.setAttribute("aria-pressed", String(state.clientMode));
-  document.querySelector("#live-status-text").textContent = state.clientMode ? "Client View" : "Live PBR preview";
+
+  document.querySelector("#live-status-text").textContent = state.clientMode
+    ? "Client View"
+    : dieCut
+      ? "Die-Cut MDF Studio"
+      : "Live PBR preview";
 }
 
 function setChannel(channel) {
   activeChannel = channel;
+  if (isDieCutEnabled()) {
+    dieCutStore.setActiveZone(channel);
+  }
   renderTabs();
   renderSwatches();
   syncInterface();
 }
 
 function setTab(tab) {
-  activeTabs[activeChannel] = tab;
+  if (isDieCutEnabled()) {
+    dieCutTabs[activeChannel] = tab;
+  } else {
+    activeTabs[activeChannel] = tab;
+  }
   renderTabs();
   renderSwatches();
   syncInterface();
 }
 
 function selectSwatch(id, channel = activeChannel) {
+  if (isDieCutEnabled()) {
+    const zone = dieCutStore.getZone(channel);
+    if (!zone.unlocked) {
+      dieCutStore.setZoneUnlocked(channel, true);
+    }
+    const fallbackAlt = materials.find((m) => m.id !== id)?.id ?? "american-walnut";
+    dieCutStore.applySwatchToZone(id, channel, fallbackAlt);
+    // Sync underlying channel state if swatch belongs to that native collection
+    const nativeCol = channel === "wall" ? wallSwatches : channel === "floor" ? floorSwatches : materials;
+    if (nativeCol.some((item) => item.id === id)) {
+      const key = channel === "wall" ? "activeWall" : channel === "floor" ? "activeFloor" : "activeMaterial";
+      store.update({ [key]: id });
+    } else {
+      syncInterface();
+    }
+    return;
+  }
+
+  // Per-wall individual material assignment when a wall is selected & perWallMaterialMode is active
+  const selectedWallId = roomStore.getSnapshot().selectedWallId;
+  if (channel === "wall" && perWallMaterialMode && selectedWallId) {
+    roomStore.updateWall(selectedWallId, { materialId: id });
+    showToast(`Đã ốp riêng cho ${roomStore.getWall(selectedWallId)?.label ?? "tường"}`);
+    syncInterface();
+    return;
+  }
+
   const key = channel === "wall" ? "activeWall" : channel === "floor" ? "activeFloor" : "activeMaterial";
-  if (channelCollection(channel).some((item) => item.id === id)) store.update({ [key]: id });
+  const nativeCol = channel === "wall" ? wallSwatches : channel === "floor" ? floorSwatches : materials;
+  if (nativeCol.some((item) => item.id === id)) {
+    store.update({ [key]: id });
+  }
 }
 
 function selectMaterial(id) {
@@ -542,6 +1274,10 @@ function showToast(message, duration = 2400) {
 }
 
 function setClientMode(active) {
+  if (active) {
+    roomPanelOpen = false;
+    roomStore.selectWall(null);
+  }
   store.update({
     clientMode: active,
     compareMode: active ? false : store.state.compareMode,
@@ -550,11 +1286,27 @@ function setClientMode(active) {
 
 async function copySelection() {
   const state = store.getSnapshot();
-  const material = selectedMaterial();
-  const wall = selectedSwatch("wall");
-  const floor = selectedSwatch("floor");
+  const roomSnap = roomStore.getSnapshot();
   const space = state.activeCabinet === "kitchen" ? "Bếp" : "Tủ quần áo";
-  const message = `Không gian: ${space}\nMã ván: ${getSwatchLabel(material)} (${material.code})\nTường: ${getSwatchLabel(wall)} (${wall.code})\nNền: ${getSwatchLabel(floor)} (${floor.code})`;
+
+  let message;
+  if (state.dieCutMode) {
+    const dc = dieCutStore.getSnapshot();
+    const col = allCollections();
+    const describeZone = (z) => {
+      const a = resolveAnySwatch(z.primary.swatchId, col);
+      if (!z.splitEnabled) return `${getSwatchLabel(a)} (${a.code}, ${z.primary.rotation}°)`;
+      const b = resolveAnySwatch(z.secondary.swatchId, col);
+      return `${getSwatchLabel(a)} (${a.code}) | ${getSwatchLabel(b)} (${b.code})`;
+    };
+    message = `Không gian: ${space} (${roomSnap.roomWidth}m × ${roomSnap.roomDepth}m)\nTủ: ${describeZone(dc.zones.cabinet)}\nVách tường: ${describeZone(dc.zones.wall)}\nNền sàn: ${describeZone(dc.zones.floor)}`;
+  } else {
+    const material = selectedMaterial();
+    const wall = findSwatch(wallSwatches, state.activeWall);
+    const floor = findSwatch(floorSwatches, state.activeFloor);
+    message = `Không gian: ${space} (${roomSnap.roomWidth}m × ${roomSnap.roomDepth}m × Cao ${roomSnap.roomHeight}m)\nMã ván: ${getSwatchLabel(material)} (${material.code})\nTường: ${getSwatchLabel(wall)} (${wall.code})\nNền: ${getSwatchLabel(floor)} (${floor.code})`;
+  }
+
   try {
     await navigator.clipboard.writeText(message);
   } catch {
@@ -590,16 +1342,16 @@ async function processUpload(file, channel, button, input) {
       materialThumbnails.set(material.id, material.thumbnail);
       setChannel("cabinet");
       setTab(material.category);
-      store.update({ activeMaterial: material.id });
+      selectSwatch(material.id, "cabinet");
     } else {
       material.type = "texture";
       material.tab = activeTabs[channel];
       if (channel === "floor") material.studio = material.tab === "studio";
-      channelCollection(channel).push(material);
+      (channel === "wall" ? wallSwatches : floorSwatches).push(material);
       materialThumbnails.set(material.id, material.thumbnail);
       setChannel(channel);
       setTab(material.tab);
-      store.update({ [channel === "wall" ? "activeWall" : "activeFloor"]: material.id });
+      selectSwatch(material.id, channel);
     }
     showToast(`Đã tải ${material.name}`);
   } catch (error) {
@@ -614,6 +1366,11 @@ async function processUpload(file, channel, button, input) {
 function applyPreset(id) {
   const preset = ENVIRONMENT_PRESETS.find((item) => item.id === id);
   if (!preset) return;
+  if (isDieCutEnabled()) {
+    dieCutStore.applySwatchToZone(preset.cabinet, "cabinet");
+    dieCutStore.applySwatchToZone(preset.wall, "wall");
+    dieCutStore.applySwatchToZone(preset.floor, "floor");
+  }
   store.update({
     activeMaterial: preset.cabinet,
     activeWall: preset.wall,
@@ -625,9 +1382,8 @@ function applyPreset(id) {
 function handleWallColorInput() {
   const value = wallColorPicker.value;
   if (!isCustomWallColorValid(value)) {
-    wallColorPicker.value = selectedSwatch("wall").type === "color"
-      ? selectedSwatch("wall").value
-      : "#f5f2eb";
+    const current = findSwatch(wallSwatches, store.state.activeWall);
+    wallColorPicker.value = current.type === "color" ? current.value : "#f5f2eb";
     clearTimeout(colorToastTimer);
     colorToastTimer = setTimeout(() => {
       showToast("Màu tường cần độ sáng trong khoảng an toàn 0.35–0.92.");
@@ -651,6 +1407,9 @@ function handleWallColorInput() {
     setTab("paint");
   }
   swatch.value = value;
+  if (isDieCutEnabled()) {
+    dieCutStore.applySwatchToZone(swatch.id, "wall");
+  }
   if (swatch.id === store.state.activeWall) {
     renderSwatches();
     syncInterface();
@@ -689,11 +1448,20 @@ async function init() {
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     catalog = new CatalogScene(
-      document.querySelector("#scene-host"),
+      sceneHost,
       store,
       assetManager,
       materials,
       { wall: wallSwatches, floor: floorSwatches },
+      {
+        roomStore,
+        dieCutStore,
+        onDieCutBoundsChange: () => {
+          positionDieCutToolbar();
+          renderDieCutSplitHandles();
+        },
+        onWallBadgeUpdate: handleWallBadgeUpdate,
+      },
     );
     loading.classList.add("done");
   } catch (error) {
@@ -731,8 +1499,38 @@ function syncUiVisibility() {
   if (vis.isZenMode) setHudPopoverOpen(false);
 }
 
+/* ============================================================================
+ * Store Subscriptions & Event Listeners
+ * ========================================================================== */
 store.subscribe((detail) => {
   if ((detail.changes?.length ?? 1) > 0) assetManager?.releaseObjectUrls();
+  syncInterface();
+});
+
+roomStore.subscribe((detail) => {
+  if (detail.reason === "select" && detail.wallId) {
+    renderTabs();
+    renderSwatches();
+  }
+  syncRoomBuilderUi();
+});
+
+dieCutStore.subscribe((detail) => {
+  if (detail.reason === "activeZone") {
+    const nextZone = detail.state.activeZone;
+    if (activeChannel !== nextZone) {
+      activeChannel = nextZone;
+      renderTabs();
+      renderSwatches();
+    }
+  }
+  if (detail.reason === "transform" || detail.reason === "splitMove") {
+    // Ultra-lightweight 60fps UI sync during slab drag or split handle drag
+    if (detail.reason === "splitMove") renderDieCutSplitHandles();
+    const activeSlab = dieCutStore.getActiveSlab();
+    dcScaleValue.textContent = `${activeSlab.scale.toFixed(2)}×`;
+    return;
+  }
   syncInterface();
 });
 
@@ -742,6 +1540,7 @@ uiVisibility.subscribe(() => {
 
 syncUiVisibility();
 
+// Dock & Core Toolbar Events
 channelSegments.addEventListener("click", (event) => {
   const button = event.target.closest("[data-channel]");
   if (button) setChannel(button.dataset.channel);
@@ -767,6 +1566,9 @@ document.querySelectorAll("[data-scene]").forEach((button) => {
 });
 
 compareButton.addEventListener("click", () => {
+  if (isDieCutEnabled()) setDieCutMode(false);
+  roomPanelOpen = false;
+  roomStore.selectWall(null);
   store.update({ compareMode: !store.state.compareMode });
 });
 
@@ -782,6 +1584,385 @@ clientButton.addEventListener("click", () => setClientMode(true));
 document.querySelector("#exit-client-button").addEventListener("click", () => setClientMode(false));
 document.querySelector("#confirm-button").addEventListener("click", copySelection);
 
+// Room & Wall Builder Events
+roomBuilderBtn.addEventListener("click", () => {
+  if (isDieCutEnabled()) setDieCutMode(false);
+  if (store.state.compareMode) store.update({ compareMode: false });
+  roomPanelOpen = !roomPanelOpen;
+  syncRoomBuilderUi();
+});
+
+roomPanelClose.addEventListener("click", () => {
+  roomPanelOpen = false;
+  syncRoomBuilderUi();
+});
+
+roomPresetGrid.addEventListener("click", (event) => {
+  const btn = event.target.closest("[data-room-preset]");
+  if (!btn) return;
+  roomStore.applyPreset(btn.dataset.roomPreset);
+  const presetMeta = ROOM_PRESETS.find((p) => p.id === btn.dataset.roomPreset);
+  if (presetMeta) showToast(`Bố cục: ${presetMeta.label}`);
+});
+
+lFlipBtn.addEventListener("click", () => {
+  roomStore.flipLShapeSide();
+});
+
+function bindRoomDimensionControl(slider, numberInput, key) {
+  slider.addEventListener("input", () => {
+    const val = parseFloat(slider.value);
+    numberInput.value = key === "roomHeight" ? val.toFixed(2) : val.toFixed(1);
+    roomStore.setRoomDimensions({ [key]: val });
+  });
+  numberInput.addEventListener("change", () => {
+    const val = parseFloat(numberInput.value);
+    if (Number.isFinite(val)) {
+      roomStore.setRoomDimensions({ [key]: val });
+      syncRoomBuilderUi();
+    }
+  });
+}
+
+bindRoomDimensionControl(roomWidthSlider, roomWidthInput, "roomWidth");
+bindRoomDimensionControl(roomDepthSlider, roomDepthInput, "roomDepth");
+bindRoomDimensionControl(roomHeightSlider, roomHeightInput, "roomHeight");
+
+addPartitionBtn.addEventListener("click", () => {
+  const added = roomStore.addPartition("partition");
+  showToast(`Đã thêm ${added.label} · Kéo mũi tên 3D để đặt vị trí`);
+});
+
+addColumnBtn.addEventListener("click", () => {
+  const added = roomStore.addPartition("column");
+  showToast(`Đã thêm ${added.label}`);
+});
+
+roomWallList.addEventListener("click", (event) => {
+  const toggleVis = event.target.closest("[data-wall-toggle-vis]");
+  if (toggleVis) {
+    event.stopPropagation();
+    roomStore.toggleWallVisible(toggleVis.dataset.wallToggleVis);
+    return;
+  }
+  const delBtn = event.target.closest("[data-wall-delete]");
+  if (delBtn) {
+    event.stopPropagation();
+    roomStore.removeWall(delBtn.dataset.wallDelete);
+    return;
+  }
+  const selBtn = event.target.closest("[data-wall-select]");
+  if (selBtn) {
+    const wall = roomStore.getWall(selBtn.dataset.wallSelect);
+    if (wall && !wall.visible) {
+      roomStore.toggleWallVisible(wall.id);
+    }
+    roomStore.selectWall(selBtn.dataset.wallSelect);
+  }
+});
+
+roomCutawayCheck.addEventListener("change", () => {
+  roomStore.setOptions({ autoCutaway: roomCutawayCheck.checked });
+});
+
+roomSnapCabinetCheck.addEventListener("change", () => {
+  roomStore.setOptions({ snapFurniture: roomSnapCabinetCheck.checked });
+});
+
+// Selected Wall Floating Inspector Events
+wiMatPill.addEventListener("click", () => {
+  const selectedWall = roomStore.getWall();
+  if (!selectedWall) return;
+  if (selectedWall.materialId) {
+    roomStore.updateWall(selectedWall.id, { materialId: null });
+    perWallMaterialMode = false;
+    renderTabs();
+    renderSwatches();
+    syncInterface();
+    showToast(`Đã đặt ${selectedWall.label} về màu tường chung`);
+  } else {
+    perWallMaterialMode = !perWallMaterialMode;
+    if (perWallMaterialMode) {
+      setChannel("wall");
+      showToast(`Chọn một mẫu vật liệu bên dưới để ốp riêng ${selectedWall.label}`);
+    } else {
+      renderTabs();
+      renderSwatches();
+      syncInterface();
+    }
+  }
+});
+
+wiHideBtn.addEventListener("click", () => {
+  const w = roomStore.getWall();
+  if (w) {
+    roomStore.toggleWallVisible(w.id);
+    showToast(`Đã ẩn ${w.label} (bật lại trong bảng Không gian / Tường)`);
+  }
+});
+
+wiDeleteBtn.addEventListener("click", () => {
+  const w = roomStore.getWall();
+  if (w) {
+    roomStore.removeWall(w.id);
+    showToast(`Đã xóa ${w.label}`);
+  }
+});
+
+wiCloseBtn.addEventListener("click", () => {
+  perWallMaterialMode = false;
+  roomStore.selectWall(null);
+  renderTabs();
+  renderSwatches();
+  syncInterface();
+});
+
+function bindWallInspectorInput(input, applyFn) {
+  input.addEventListener("input", () => {
+    const w = roomStore.getWall();
+    const val = parseFloat(input.value);
+    if (w && Number.isFinite(val)) applyFn(w, val);
+  });
+}
+
+bindWallInspectorInput(wiWidth, (w, val) => roomStore.updateWall(w.id, { width: val }));
+bindWallInspectorInput(wiHeight, (w, val) => roomStore.updateWall(w.id, { height: val }));
+bindWallInspectorInput(wiThickness, (w, val) => roomStore.updateWall(w.id, { thickness: val }));
+bindWallInspectorInput(wiPosX, (w, val) => roomStore.updateWall(w.id, { position: [val, w.position[1], w.position[2]] }));
+bindWallInspectorInput(wiPosZ, (w, val) => roomStore.updateWall(w.id, { position: [w.position[0], w.position[1], val] }));
+bindWallInspectorInput(wiRot, (w, val) => roomStore.updateWall(w.id, { rotationDeg: val, snapAngle: false }));
+
+wiRot45.addEventListener("click", () => {
+  const w = roomStore.getWall();
+  if (w) roomStore.updateWall(w.id, { rotationDeg: radToDeg(w.rotationY) + 45, snapAngle: false });
+});
+
+wiRot90.addEventListener("click", () => {
+  const w = roomStore.getWall();
+  if (w) roomStore.updateWall(w.id, { rotationDeg: radToDeg(w.rotationY) + 90, snapAngle: false });
+});
+
+// Die-Cut Studio Mode Events & 60fps Pointer Dragging
+studioModeSwitch.addEventListener("click", (event) => {
+  const btn = event.target.closest("[data-studio-mode]");
+  if (!btn) return;
+  setDieCutMode(btn.dataset.studioMode === "diecut");
+});
+
+diecutButton.addEventListener("click", () => {
+  setDieCutMode(!isDieCutEnabled());
+});
+
+diecutZonePills.addEventListener("click", (event) => {
+  const lockBtn = event.target.closest("[data-dc-zone-lock]");
+  if (lockBtn) {
+    const zoneId = lockBtn.dataset.dcZoneLock;
+    const unlocked = dieCutStore.toggleZoneUnlocked(zoneId);
+    showToast(unlocked ? "Đã mở khoét lỗ để trượt tấm mẫu" : "Đã khóa cố định vùng vật liệu");
+    return;
+  }
+  const selBtn = event.target.closest("[data-dc-zone]");
+  if (selBtn) {
+    setChannel(selBtn.dataset.dcZone);
+  }
+});
+
+dcSlotPills.addEventListener("click", (event) => {
+  const slotBtn = event.target.closest("[data-dc-slot]");
+  if (!slotBtn) return;
+  const snap = dieCutStore.getSnapshot();
+  dieCutStore.setActiveSlot(snap.activeZone, slotBtn.dataset.dcSlot);
+  renderSwatches();
+});
+
+dcResetBtn.addEventListener("click", (event) => {
+  dieCutStore.resetSlabPosition(dieCutStore.getSnapshot().activeZone, event.shiftKey);
+  showToast("Đã đặt lại vị trí tấm mẫu");
+});
+
+dcRotateBtn.addEventListener("click", () => {
+  const deg = dieCutStore.rotateSlab90();
+  const activeSwatch = selectedSwatch(dieCutStore.getSnapshot().activeZone);
+  showToast(`Xoay tấm mẫu: ${getGrainLabel(deg, activeSwatch?.category ?? "wood")}`);
+});
+
+dcScaleSlider.addEventListener("input", () => {
+  dieCutStore.setSlabScale(dieCutStore.getSnapshot().activeZone, parseFloat(dcScaleSlider.value));
+});
+
+dcSplitBtn.addEventListener("click", () => {
+  const zoneId = dieCutStore.getSnapshot().activeZone;
+  const altId = materials.find((m) => m.id !== dieCutStore.getZone(zoneId).primary.swatchId)?.id ?? "american-walnut";
+  const splitOn = dieCutStore.toggleSplitCompare(zoneId, altId);
+  renderSwatches();
+  showToast(splitOn ? "Đã bật thanh chia so sánh 2 tấm mẫu" : "Đã tắt thanh chia so sánh");
+});
+
+dcSplitAxisBtn.addEventListener("click", () => {
+  const orient = dieCutStore.toggleSplitOrientation();
+  showToast(orient === "vertical" ? "Thanh chia dọc (Trái | Phải)" : "Thanh chia ngang (Trên / Dưới)");
+});
+
+dcLockBtn.addEventListener("click", () => {
+  const unlocked = dieCutStore.toggleZoneUnlocked();
+  showToast(unlocked ? "Đã mở khoét lỗ để trượt tấm mẫu" : "Đã khóa cố định vùng này");
+});
+
+// 60fps Split Divider Dragging
+let splitDragState = null;
+
+diecutSplitLayer.addEventListener("pointerdown", (event) => {
+  const handle = event.target.closest("[data-split-zone]");
+  if (!handle) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const zoneId = handle.dataset.splitZone;
+  dieCutStore.setActiveZone(zoneId);
+  const rect = catalog?.getCutoutZoneRect(zoneId);
+  if (!rect) return;
+  splitDragState = {
+    pointerId: event.pointerId,
+    zoneId,
+    rect,
+    orientation: dieCutStore.getZone(zoneId).splitOrientation,
+  };
+  try {
+    handle.setPointerCapture(event.pointerId);
+  } catch {
+    // Ignore
+  }
+});
+
+diecutSplitLayer.addEventListener("dblclick", (event) => {
+  const handle = event.target.closest("[data-split-zone]");
+  if (!handle) return;
+  dieCutStore.setActiveZone(handle.dataset.splitZone);
+  dieCutStore.toggleSplitOrientation(handle.dataset.splitZone);
+});
+
+window.addEventListener("pointermove", (event) => {
+  if (!splitDragState) return;
+  const { zoneId, rect, orientation } = splitDragState;
+  const ratio = orientation === "vertical"
+    ? (event.clientX - rect.left) / Math.max(1, rect.width)
+    : (event.clientY - rect.top) / Math.max(1, rect.height);
+  dieCutStore.setSplitRatio(zoneId, ratio);
+});
+
+window.addEventListener("pointerup", () => {
+  splitDragState = null;
+});
+
+// 60fps Direct MDF Slab Sliding on #scene-host Canvas
+let slabDrag = null;
+
+sceneHost.addEventListener("pointerdown", (event) => {
+  orbitHint.classList.add("hidden");
+  if (!isDieCutEnabled() || event.button !== 0) return;
+  if (!catalog || event.target !== catalog.renderer.domElement) return;
+
+  const hitZone = catalog.hitTestCutoutZone(event.clientX, event.clientY);
+  if (!hitZone) return;
+
+  const zoneState = dieCutStore.getZone(hitZone);
+  if (!zoneState.unlocked) {
+    setChannel(hitZone);
+    showToast("Vùng này đang khóa cố định · Nhấn biểu tượng ổ khóa để mở trượt mẫu");
+    return;
+  }
+
+  // Determine side A vs B when Split Compare is active on this zone
+  let targetSlot = "primary";
+  if (zoneState.splitEnabled) {
+    const rect = catalog.getCutoutZoneRect(hitZone);
+    if (rect) {
+      const splitPx = zoneState.splitOrientation === "vertical"
+        ? rect.left + rect.width * zoneState.splitRatio
+        : rect.top + rect.height * zoneState.splitRatio;
+      const coord = zoneState.splitOrientation === "vertical" ? event.clientX : event.clientY;
+      targetSlot = coord < splitPx ? "primary" : "secondary";
+    }
+  }
+
+  dieCutStore.setActiveZone(hitZone, targetSlot);
+  dieCutStore.setDragging(true);
+
+  slabDrag = {
+    pointerId: event.pointerId,
+    zoneId: hitZone,
+    slot: targetSlot,
+    lastX: event.clientX,
+    lastY: event.clientY,
+  };
+  catalog.renderer.domElement.style.cursor = "grabbing";
+  try {
+    catalog.renderer.domElement.setPointerCapture(event.pointerId);
+  } catch {
+    // Ignore
+  }
+});
+
+sceneHost.addEventListener("pointermove", (event) => {
+  if (!isDieCutEnabled() || !catalog) return;
+
+  if (slabDrag && event.pointerId === slabDrag.pointerId) {
+    const dx = event.clientX - slabDrag.lastX;
+    const dy = event.clientY - slabDrag.lastY;
+    slabDrag.lastX = event.clientX;
+    slabDrag.lastY = event.clientY;
+    if (dx !== 0 || dy !== 0) {
+      dieCutStore.panSlab(slabDrag.zoneId, dx, dy, slabDrag.slot);
+    }
+    return;
+  }
+
+  if (event.target === catalog.renderer.domElement) {
+    const hoverZone = catalog.hitTestCutoutZone(event.clientX, event.clientY);
+    dieCutStore.setHoveredZone(hoverZone);
+    if (hoverZone && dieCutStore.getZone(hoverZone).unlocked) {
+      catalog.renderer.domElement.style.cursor = "grab";
+    } else {
+      catalog.renderer.domElement.style.cursor = "default";
+    }
+  }
+});
+
+function endSlabDrag(event) {
+  if (!slabDrag) return;
+  if (event && slabDrag.pointerId !== event.pointerId) return;
+  if (catalog?.renderer?.domElement) {
+    try {
+      catalog.renderer.domElement.releasePointerCapture(slabDrag.pointerId);
+    } catch {
+      // Ignore
+    }
+    catalog.renderer.domElement.style.cursor = "grab";
+  }
+  slabDrag = null;
+  dieCutStore.setDragging(false);
+}
+
+window.addEventListener("pointerup", endSlabDrag);
+window.addEventListener("pointercancel", endSlabDrag);
+
+sceneHost.addEventListener("pointerleave", () => {
+  if (isDieCutEnabled() && !slabDrag) {
+    dieCutStore.setHoveredZone(null);
+  }
+});
+
+sceneHost.addEventListener("wheel", (event) => {
+  if (!isDieCutEnabled() || !catalog) return;
+  const hitZone = catalog.hitTestCutoutZone(event.clientX, event.clientY);
+  if (!hitZone || !dieCutStore.getZone(hitZone).unlocked) return;
+  event.preventDefault();
+  dieCutStore.setActiveZone(hitZone);
+  const current = dieCutStore.getActiveSlab(hitZone).scale;
+  const step = event.deltaY < 0 ? 0.04 : -0.04;
+  dieCutStore.setSlabScale(hitZone, current + step);
+}, { passive: false });
+
+// HUD & Collapsible Panel Controls
 infoCollapseBtn.addEventListener("click", () => uiVisibility.update({ isMaterialInfoCollapsed: true }));
 infoCollapsedBadge.addEventListener("click", () => uiVisibility.update({ isMaterialInfoCollapsed: false }));
 dockCollapseBtn.addEventListener("click", () => uiVisibility.update({ isDockCollapsed: true }));
@@ -816,19 +1997,49 @@ document.addEventListener("pointerdown", (event) => {
   }
 });
 
-document.querySelector("#scene-host").addEventListener("pointerdown", () => {
-  orbitHint.classList.add("hidden");
-}, { once: true });
+window.addEventListener("resize", () => {
+  if (isDieCutEnabled()) {
+    positionDieCutToolbar();
+    renderDieCutSplitHandles();
+  }
+});
 
 window.addEventListener("keydown", (event) => {
   if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
   const key = event.key.toLowerCase();
   if (key === "escape") {
     if (hudPopover.classList.contains("open")) setHudPopoverOpen(false);
-    else if (store.state.clientMode) setClientMode(false);
+    else if (roomStore.getSnapshot().selectedWallId) {
+      perWallMaterialMode = false;
+      roomStore.selectWall(null);
+      syncInterface();
+    } else if (roomPanelOpen) {
+      roomPanelOpen = false;
+      syncRoomBuilderUi();
+    } else if (store.state.clientMode) {
+      setClientMode(false);
+    } else if (isDieCutEnabled()) {
+      setDieCutMode(false);
+    }
   }
   if (key === "h" && !event.ctrlKey && !event.metaKey && !event.altKey) {
     uiVisibility.toggle("isZenMode");
+  }
+  if (key === "d" && !store.state.clientMode && !event.ctrlKey && !event.metaKey) {
+    setDieCutMode(!isDieCutEnabled());
+  }
+  if (key === "b" && !store.state.clientMode && !event.ctrlKey && !event.metaKey) {
+    roomBuilderBtn.click();
+  }
+  if (key === "r" && isDieCutEnabled() && !store.state.clientMode && !event.ctrlKey && !event.metaKey) {
+    dcRotateBtn.click();
+  }
+  if ((key === "delete" || key === "backspace") && !isDieCutEnabled() && roomStore.getSnapshot().selectedWallId) {
+    const w = roomStore.getWall();
+    if (w && (w.role === "partition" || w.role === "column")) {
+      roomStore.removeWall(w.id);
+      showToast(`Đã xóa ${w.label}`);
+    }
   }
   if (key === "1" || key === "2" || key === "3") {
     const tab = { 1: "wood", 2: "solid", 3: "stone" }[key];
@@ -911,6 +2122,8 @@ async function runChannelStressTest(iterations = 20) {
 if (import.meta.env.DEV) {
   window.__ATELIER__ = {
     store,
+    roomStore,
+    dieCutStore,
     uiVisibility,
     getDiagnostics: () => ({
       ...catalog?.getDiagnostics(),
@@ -921,6 +2134,7 @@ if (import.meta.env.DEV) {
     setWall: (id) => selectSwatch(id, "wall"),
     setFloor: (id) => selectSwatch(id, "floor"),
     setChannel,
+    setDieCutMode,
     export4K: () => catalog?.exportImage(selectedMaterial().code),
     runMemoryStressTest,
     runChannelStressTest,

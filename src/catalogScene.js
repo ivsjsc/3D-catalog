@@ -5,44 +5,12 @@ import { CabinetModel, createDecor } from "./cabinetBuilder.js";
 import { downloadSnapshot, renderSnapshot } from "./snapshotExporter.js";
 import { findSwatch, WALL_SWATCHES, FLOOR_SWATCHES } from "./materialChannels.js";
 import { DieCutCompositor } from "./dieCutCompositor.js";
+import { ParametricRoomManager } from "./roomEnvironment.js";
+import { WallGizmoController } from "./wallGizmos.js";
+import { createRoomStore } from "./roomStore.js";
 
 function easeInOutCubic(value) {
   return value < 0.5 ? 4 * value * value * value : 1 - Math.pow(-2 * value + 2, 3) / 2;
-}
-
-function createCycloramaGeometry() {
-  const profile = [];
-  const floorSegments = 20;
-  for (let index = 0; index <= floorSegments; index += 1) {
-    profile.push(new THREE.Vector2(12 - (13.2 * index / floorSegments), 0));
-  }
-  for (let index = 1; index <= 16; index += 1) {
-    const angle = (Math.PI / 2) * (index / 16);
-    profile.push(new THREE.Vector2(-3.6 + Math.cos(angle) * 2.4, Math.sin(angle) * 2.4));
-  }
-  for (let index = 1; index <= 12; index += 1) {
-    profile.push(new THREE.Vector2(-3.6, 2.4 + (5.6 * index / 12)));
-  }
-
-  const positions = [];
-  const uvs = [];
-  const indices = [];
-  profile.forEach((point, index) => {
-    positions.push(-15, point.y, point.x, 15, point.y, point.x);
-    uvs.push(0, index / (profile.length - 1), 1, index / (profile.length - 1));
-    if (index < profile.length - 1) {
-      const offset = index * 2;
-      indices.push(offset, offset + 1, offset + 2, offset + 1, offset + 3, offset + 2);
-    }
-  });
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
-  geometry.setIndex(indices);
-  geometry.addGroup(0, floorSegments * 6, 0);
-  geometry.addGroup(floorSegments * 6, (profile.length - 1 - floorSegments) * 6, 1);
-  geometry.computeVertexNormals();
-  return geometry;
 }
 
 function disposeSceneResources(scene) {
@@ -66,25 +34,31 @@ function disposeSceneResources(scene) {
 }
 
 export class CatalogScene {
-  constructor(host, store, assetManager, materials, channelSwatches, dieCutStore = null, onDieCutBoundsChange = null) {
+  constructor(host, store, assetManager, materials, channelSwatches, options = {}) {
     this.host = host;
     this.store = store;
     this.assetManager = assetManager;
     this.materials = materials;
     this.wallSwatches = channelSwatches?.wall ?? [...WALL_SWATCHES];
     this.floorSwatches = channelSwatches?.floor ?? [...FLOOR_SWATCHES];
-    this.dieCutStore = dieCutStore;
-    this.onDieCutBoundsChange = onDieCutBoundsChange;
-    this.environmentTextureCache = new Map();
+    this.roomStore = options.roomStore ?? createRoomStore();
+    this.dieCutStore = options.dieCutStore ?? null;
+    this.onDieCutBoundsChange = options.onDieCutBoundsChange ?? null;
+    this.onWallBadgeUpdate = options.onWallBadgeUpdate ?? null;
+
     this.initialState = store.getSnapshot();
     this.currentMaterial = materials.find((material) => material.id === this.initialState.activeMaterial) ?? materials[0];
     this.currentScene = this.initialState.activeCabinet;
     this.currentWall = findSwatch(this.wallSwatches, this.initialState.activeWall);
     this.currentFloor = findSwatch(this.floorSwatches, this.initialState.activeFloor);
     this.compareMode = Boolean(this.initialState.compareMode);
-    this.dieCutMode = Boolean(this.initialState.dieCutMode || dieCutStore?.getSnapshot().enabled);
+    this.clientMode = Boolean(this.initialState.clientMode);
+    this.dieCutMode = Boolean(this.initialState.dieCutMode || this.dieCutStore?.getSnapshot().enabled);
+
     this.models = new Map();
     this.decorGroups = new Map();
+    this.interiorCenter = new THREE.Vector3(0, 1.35, 0);
+    this.furnitureSnapZ = 0;
     this.cameraTween = null;
     this.sceneTween = null;
     this.firstFrame = true;
@@ -111,7 +85,7 @@ export class CatalogScene {
     this.scene = new THREE.Scene();
     this.scene.name = "Scene";
     this.scene.background = new THREE.Color("#e8e3d9");
-    this.scene.fog = new THREE.Fog("#e8e3d9", 24, 48);
+    this.scene.fog = new THREE.Fog("#e8e3d9", 26, 54);
 
     this.environment = new THREE.Group();
     this.environment.name = "EnvironmentMesh";
@@ -123,41 +97,62 @@ export class CatalogScene {
 
     this.viewportClass = this.getViewportClass();
     this.camera = new THREE.PerspectiveCamera(38, host.clientWidth / host.clientHeight, 0.1, 100);
-    this.camera.position.copy(this.getNormalCameraPosition());
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.target.copy(this.getNormalTarget());
     this.controls.enableDamping = true;
     this.controls.dampingFactor = 0.075;
     this.controls.enablePan = false;
-    this.controls.minDistance = 5.2;
-    this.controls.maxDistance = 24;
-    this.controls.minPolarAngle = 0.2;
-    this.controls.maxPolarAngle = Math.PI / 2 - 0.03;
+    this.controls.minDistance = 4.2;
+    this.controls.maxDistance = 26;
+    this.controls.minPolarAngle = 0.18;
+    this.controls.maxPolarAngle = Math.PI / 2 - 0.025;
     this.controls.rotateSpeed = 0.62;
     this.controls.zoomSpeed = 0.72;
     this.controls.addEventListener("start", () => {
       this.cameraTween = null;
     });
-    this.controls.update();
 
     this.setupEnvironment();
+    this.setupLights();
+
     this.dieCutCompositor = new DieCutCompositor(
       this.renderer,
       this.assetManager,
       this.materials,
       { wall: this.wallSwatches, floor: this.floorSwatches },
     );
+
+    this.wallGizmos = new WallGizmoController(
+      this.scene,
+      this.camera,
+      this.renderer.domElement,
+      this.roomStore,
+      this.roomManager,
+      this.controls,
+      this.onWallBadgeUpdate,
+    );
+
     this.applyWall(this.currentWall);
     this.applyFloor(this.currentFloor);
-    this.setupLights();
     this.activateCabinet(this.currentScene, false);
+    this.syncRoomLayout(this.roomStore.getSnapshot());
+
+    this.camera.position.copy(this.getNormalCameraPosition());
+    this.controls.target.copy(this.getNormalTarget());
+    this.controls.update();
+
     if (this.dieCutMode) this.applyDieCutLayout(false);
     else if (this.compareMode) this.applyCompareLayout(false);
+
+    this.syncGizmoEnabledState();
 
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(host);
     this.resize();
+
     this.unsubscribe = store.subscribe((detail) => this.handleStoreChange(detail));
+    this.unsubscribeRoom = this.roomStore.subscribe((detail) => {
+      this.syncRoomLayout(detail.state);
+    });
     this.unsubscribeDieCut = this.dieCutStore
       ? this.dieCutStore.subscribe((detail) => {
           if (detail.reason === "mode") {
@@ -165,6 +160,7 @@ export class CatalogScene {
           }
         })
       : null;
+
     this.animate = this.animate.bind(this);
     this.frame = requestAnimationFrame(this.animate);
   }
@@ -178,152 +174,13 @@ export class CatalogScene {
     room.dispose();
     pmrem.dispose();
 
-    this.floorMaterial = new THREE.MeshStandardMaterial({ color: "#d8d1c4", roughness: 0.86, envMapIntensity: 0.3 });
-    this.wallMaterial = new THREE.MeshStandardMaterial({ color: "#e5dfd3", roughness: 0.92, envMapIntensity: 0.24 });
-    const trimMaterial = new THREE.MeshStandardMaterial({ color: "#c8c0b2", roughness: 0.72 });
-
-    this.floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), this.floorMaterial);
-    this.floorMesh.rotation.x = -Math.PI / 2;
-    this.floorMesh.position.y = -0.025;
-    this.floorMesh.receiveShadow = true;
-    this.floorMesh.userData.cutoutZone = "floor";
-    this.environment.add(this.floorMesh);
-
-    this.backWall = new THREE.Mesh(new THREE.BoxGeometry(18, 7, 0.14), this.wallMaterial);
-    this.backWall.position.set(0, 3.5, -3.55);
-    this.backWall.receiveShadow = true;
-    this.backWall.userData.cutoutZone = "wall";
-    this.environment.add(this.backWall);
-    this.sideWall = new THREE.Mesh(new THREE.BoxGeometry(0.14, 7, 12), this.wallMaterial);
-    this.sideWall.position.set(-6.5, 3.5, 0.5);
-    this.sideWall.receiveShadow = true;
-    this.sideWall.userData.cutoutZone = "wall";
-    this.environment.add(this.sideWall);
-
-    this.cyclorama = new THREE.Mesh(createCycloramaGeometry(), [this.floorMaterial, this.wallMaterial]);
-    this.cyclorama.receiveShadow = true;
-    this.cyclorama.visible = false;
-    this.environment.add(this.cyclorama);
-
-    this.architecturalDetails = [];
-    const baseboard = new THREE.Mesh(new THREE.BoxGeometry(18, 0.14, 0.08), trimMaterial);
-    baseboard.position.set(0, 0.07, -3.44);
-    this.environment.add(baseboard);
-    this.architecturalDetails.push(baseboard);
-
-    const windowGlow = new THREE.MeshStandardMaterial({
-      color: "#f5f1e6",
-      emissive: "#fff3d6",
-      emissiveIntensity: 1.8,
-      roughness: 0.4,
-    });
-    const windowPanel = new THREE.Mesh(new THREE.BoxGeometry(2.3, 2.5, 0.035), windowGlow);
-    windowPanel.position.set(3.15, 3.55, -3.43);
-    this.environment.add(windowPanel);
-    this.architecturalDetails.push(windowPanel);
-    for (const x of [1.96, 4.34]) {
-      const frame = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.66, 0.09), trimMaterial);
-      frame.position.set(x, 3.55, -3.36);
-      this.environment.add(frame);
-      this.architecturalDetails.push(frame);
-    }
-    for (const y of [2.28, 4.82]) {
-      const frame = new THREE.Mesh(new THREE.BoxGeometry(2.46, 0.08, 0.09), trimMaterial);
-      frame.position.set(3.15, y, -3.36);
-      this.environment.add(frame);
-      this.architecturalDetails.push(frame);
-    }
-    const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.055, 2.5, 0.08), trimMaterial);
-    mullion.position.set(3.15, 3.55, -3.35);
-    this.environment.add(mullion);
-    this.architecturalDetails.push(mullion);
-  }
-
-  getEnvironmentAssets(swatch, channel) {
-    const sourceMaterial = swatch.sourceMaterialId
-      ? this.materials.find((material) => material.id === swatch.sourceMaterialId)
-      : swatch;
-    if (!sourceMaterial) return null;
-    const key = `${channel}:${sourceMaterial.id}`;
-    if (!this.environmentTextureCache.has(key)) {
-      const source = this.assetManager.get(sourceMaterial);
-      const repeat = channel === "wall" ? 2 : 6;
-      const cloned = {};
-      for (const textureKey of ["map", "roughnessMap", "normalMap", "aoMap"]) {
-        const texture = source[textureKey].clone();
-        texture.wrapS = THREE.RepeatWrapping;
-        texture.wrapT = THREE.RepeatWrapping;
-        texture.repeat.set(repeat, repeat);
-        texture.needsUpdate = true;
-        cloned[textureKey] = texture;
-      }
-      cloned.normalScale = source.normalScale.clone();
-      this.environmentTextureCache.set(key, cloned);
-    }
-    return this.environmentTextureCache.get(key);
-  }
-
-  applyPbrEnvironment(target, assets) {
-    target.map = assets.map;
-    target.roughnessMap = assets.roughnessMap;
-    target.normalMap = assets.normalMap;
-    target.normalScale.copy(assets.normalScale);
-    target.aoMap = assets.aoMap;
-    target.aoMapIntensity = 0.38;
-    target.color.set("#ffffff");
-    target.roughness = 1;
-    target.needsUpdate = true;
-  }
-
-  clearPbrEnvironment(target, color, roughness) {
-    target.map = null;
-    target.roughnessMap = null;
-    target.normalMap = null;
-    target.aoMap = null;
-    target.color.set(color);
-    target.roughness = roughness;
-    target.needsUpdate = true;
-  }
-
-  updateEnvironmentVisibility() {
-    const studio = Boolean(this.currentFloor?.studio) && !this.dieCutMode;
-    this.cyclorama.visible = studio;
-    this.floorMesh.visible = !studio;
-    this.backWall.visible = !studio;
-    this.sideWall.visible = !studio;
-    this.architecturalDetails.forEach((object) => {
-      object.visible = !studio;
-    });
-    const background = this.currentWall.type === "color" ? this.currentWall.value : "#e8e3d9";
-    this.scene.background.set(background);
-    this.scene.fog.color.set(background);
-    this.dieCutCompositor?.markStencilDirty();
-  }
-
-  applyWall(swatch) {
-    this.currentWall = swatch;
-    if (swatch.type === "color") {
-      this.clearPbrEnvironment(this.wallMaterial, swatch.value, swatch.roughness ?? 0.92);
-    } else {
-      const assets = this.getEnvironmentAssets(swatch, "wall");
-      if (assets) this.applyPbrEnvironment(this.wallMaterial, assets);
-    }
-    this.updateEnvironmentVisibility();
-    this.invalidateShadows();
-  }
-
-  applyFloor(swatch) {
-    this.currentFloor = swatch;
-    if (swatch.studio && swatch.type === "color") {
-      this.clearPbrEnvironment(this.floorMaterial, swatch.value, swatch.roughness ?? 0.9);
-    } else if (swatch.type === "color") {
-      this.clearPbrEnvironment(this.floorMaterial, swatch.value, swatch.roughness ?? 0.9);
-    } else {
-      const assets = this.getEnvironmentAssets(swatch, "floor");
-      if (assets) this.applyPbrEnvironment(this.floorMaterial, assets);
-    }
-    this.updateEnvironmentVisibility();
-    this.invalidateShadows();
+    this.roomManager = new ParametricRoomManager(
+      this.environment,
+      this.assetManager,
+      this.materials,
+      this.wallSwatches,
+      this.floorSwatches,
+    );
   }
 
   setupLights() {
@@ -331,7 +188,7 @@ export class CatalogScene {
     this.scene.add(hemisphere);
 
     const key = new THREE.DirectionalLight("#fff0d8", 3.3);
-    key.position.set(-4.5, 9, 6.5);
+    key.position.set(-4.5, 9.5, 6.8);
     key.castShadow = true;
     const shadowSize = window.innerWidth < 700 ? 1024 : 2048;
     key.shadow.mapSize.set(shadowSize, shadowSize);
@@ -340,18 +197,90 @@ export class CatalogScene {
     key.shadow.camera.top = 9;
     key.shadow.camera.bottom = -7;
     key.shadow.camera.near = 0.5;
-    key.shadow.camera.far = 30;
+    key.shadow.camera.far = 34;
     key.shadow.bias = -0.0002;
     key.shadow.normalBias = 0.025;
     key.shadow.radius = 3;
     this.scene.add(key);
+    this.scene.add(key.target);
+    this.keyLight = key;
 
     const fill = new THREE.DirectionalLight("#dce9e4", 1.15);
     fill.position.set(6, 5, -4);
     this.scene.add(fill);
-    const bounce = new THREE.PointLight("#ffd9ad", 18, 16, 2);
-    bounce.position.set(-4, 3.5, 3);
+    const bounce = new THREE.PointLight("#ffd9ad", 18, 18, 2);
+    bounce.position.set(-3.5, 3.4, 2.5);
     this.scene.add(bounce);
+    this.bounceLight = bounce;
+  }
+
+  syncLightShadowBounds(roomState) {
+    if (!this.keyLight) return;
+    let maxExtent = Math.max(roomState.roomWidth, roomState.roomDepth, 7) * 0.72 + 2.5;
+    let maxHeight = Math.max(roomState.roomHeight, 3.4) + 2;
+
+    for (const wall of roomState.walls) {
+      if (!wall.visible) continue;
+      const dist = Math.hypot(wall.position[0], wall.position[2]) + wall.width * 0.5 + 1.5;
+      if (dist > maxExtent) maxExtent = dist;
+      if (wall.height + 1.5 > maxHeight) maxHeight = wall.height + 1.5;
+    }
+
+    const cam = this.keyLight.shadow.camera;
+    cam.left = -maxExtent;
+    cam.right = maxExtent;
+    cam.top = maxHeight + maxExtent * 0.45;
+    cam.bottom = -maxExtent * 0.85;
+    cam.far = Math.max(30, maxExtent * 2.8 + maxHeight);
+    cam.updateProjectionMatrix();
+    this.keyLight.target.position.set(0, 1.1, this.furnitureSnapZ * 0.5);
+    this.keyLight.target.updateMatrixWorld();
+  }
+
+  syncRoomLayout(roomState) {
+    this.roomManager.syncFromRoomState(roomState, this.dieCutMode);
+
+    const snapZ = this.roomManager.computeFurnitureSnapZ(
+      roomState,
+      this.currentScene,
+      this.compareMode && !this.dieCutMode,
+    );
+    this.furnitureSnapZ = snapZ;
+    this.cabinetGroup.position.set(0, 0, snapZ);
+    this.decorGroup.position.set(0, 0, snapZ);
+    this.interiorCenter.set(0, 1.35, snapZ);
+
+    this.syncLightShadowBounds(roomState);
+    this.wallGizmos?.syncFromStore();
+    this.updateBackgroundFog();
+    this.invalidateShadows();
+  }
+
+  updateBackgroundFog() {
+    const background = this.currentWall.type === "color" ? this.currentWall.value : "#e8e3d9";
+    this.scene.background.set(background);
+    this.scene.fog.color.set(background);
+  }
+
+  applyWall(swatch) {
+    this.currentWall = swatch;
+    this.roomManager.applyGlobalWallSwatch(swatch, this.roomStore.getSnapshot());
+    this.updateBackgroundFog();
+    this.invalidateShadows();
+  }
+
+  applyFloor(swatch) {
+    this.currentFloor = swatch;
+    const roomSnap = this.roomStore.getSnapshot();
+    this.roomManager.applyFloorSwatch(swatch, roomSnap.roomWidth + 0.32, roomSnap.roomDepth + 0.32);
+    this.roomManager.syncFromRoomState(roomSnap, this.dieCutMode);
+    this.updateBackgroundFog();
+    this.invalidateShadows();
+  }
+
+  syncGizmoEnabledState() {
+    if (!this.wallGizmos) return;
+    this.wallGizmos.setEnabled(!this.dieCutMode && !this.compareMode && !this.clientMode);
   }
 
   getModel(kind, role) {
@@ -399,9 +328,9 @@ export class CatalogScene {
       decor.scale.setScalar(1);
       this.sceneTween = null;
     }
+    this.syncRoomLayout(this.roomStore.getSnapshot());
     if (this.compareMode && !this.dieCutMode) this.applyCompareLayout(false);
     this.invalidateShadows();
-    this.dieCutCompositor?.markStencilDirty();
   }
 
   applyMaterial(material) {
@@ -412,7 +341,6 @@ export class CatalogScene {
       this.getModel(this.currentScene, "main").applyMaterial(material);
     }
     this.invalidateShadows();
-    this.dieCutCompositor?.markStencilDirty();
   }
 
   applyCompareLayout(animate = true) {
@@ -424,9 +352,12 @@ export class CatalogScene {
       if (key.endsWith(":main")) model.group.visible = key === `${this.currentScene}:main`;
       if (key.endsWith(":compare")) model.group.visible = key === `${this.currentScene}:compare`;
     }
+    this.cabinetGroup.position.set(0, 0, 0);
+    this.decorGroup.position.set(0, 0, 0);
     main.group.position.set(-3.55, 0, 0);
     compare.group.position.set(3.55, 0, 0);
     for (const decor of this.decorGroups.values()) decor.visible = false;
+    this.syncGizmoEnabledState();
     this.startCameraTween(animate);
     this.invalidateShadows();
   }
@@ -434,6 +365,7 @@ export class CatalogScene {
   setCompareMode(active) {
     if (active === this.compareMode) return;
     this.compareMode = active;
+    this.syncGizmoEnabledState();
     if (active) {
       this.applyCompareLayout();
     } else {
@@ -444,6 +376,7 @@ export class CatalogScene {
         if (key.endsWith(":compare")) model.group.visible = false;
       }
       this.getDecor(this.currentScene).visible = true;
+      this.syncRoomLayout(this.roomStore.getSnapshot());
       this.startCameraTween();
       this.invalidateShadows();
     }
@@ -459,28 +392,27 @@ export class CatalogScene {
     }
     this.getDecor(this.currentScene).visible = true;
     this.controls.enabled = false;
-    this.updateEnvironmentVisibility();
+    this.syncGizmoEnabledState();
+    this.syncRoomLayout(this.roomStore.getSnapshot());
     this.startCameraTween(animate);
     this.invalidateShadows();
-    this.dieCutCompositor?.markStencilDirty();
   }
 
   setDieCutMode(active) {
     const next = Boolean(active);
     if (next === this.dieCutMode) return;
     this.dieCutMode = next;
+    this.syncGizmoEnabledState();
     if (next) {
-      if (this.compareMode) {
-        this.compareMode = false;
-      }
+      if (this.compareMode) this.compareMode = false;
       this.applyDieCutLayout(true);
     } else {
       this.controls.enabled = true;
-      this.updateEnvironmentVisibility();
       const main = this.getModel(this.currentScene, "main");
       main.applyMaterial(this.currentMaterial);
       main.group.position.set(0, 0, 0);
       this.getDecor(this.currentScene).visible = true;
+      this.syncRoomLayout(this.roomStore.getSnapshot());
       this.startCameraTween(true);
       this.invalidateShadows();
     }
@@ -517,6 +449,10 @@ export class CatalogScene {
       }
       if (change.key === "compareMode") this.setCompareMode(change.value);
       if (change.key === "dieCutMode") this.setDieCutMode(change.value);
+      if (change.key === "clientMode") {
+        this.clientMode = Boolean(change.value);
+        this.syncGizmoEnabledState();
+      }
     }
   }
 
@@ -528,13 +464,14 @@ export class CatalogScene {
   }
 
   getNormalCameraPosition() {
-    if (this.viewportClass === "portrait") return new THREE.Vector3(9.8, 7.4, 13.2);
-    if (this.viewportClass === "compact") return new THREE.Vector3(8.8, 6.6, 11.4);
-    return new THREE.Vector3(7.9, 5.7, 9.6);
+    const zShift = this.furnitureSnapZ * 0.65;
+    if (this.viewportClass === "portrait") return new THREE.Vector3(9.4, 6.8, 12.6 + zShift);
+    if (this.viewportClass === "compact") return new THREE.Vector3(8.3, 6.0, 10.8 + zShift);
+    return new THREE.Vector3(7.4, 5.1, 9.0 + zShift);
   }
 
   getNormalTarget() {
-    return new THREE.Vector3(0, 1.35, 0);
+    return new THREE.Vector3(-0.2, 1.38, this.furnitureSnapZ * 0.85);
   }
 
   getCompareCameraPosition() {
@@ -543,13 +480,14 @@ export class CatalogScene {
   }
 
   getDieCutCameraPosition() {
-    if (this.viewportClass === "portrait") return new THREE.Vector3(8.9, 5.4, 12.2);
-    if (this.viewportClass === "compact") return new THREE.Vector3(7.9, 4.9, 10.4);
-    return new THREE.Vector3(7.1, 4.35, 9.05);
+    const zShift = this.furnitureSnapZ * 0.85;
+    if (this.viewportClass === "portrait") return new THREE.Vector3(8.6, 5.1, 11.4 + zShift);
+    if (this.viewportClass === "compact") return new THREE.Vector3(7.6, 4.6, 9.7 + zShift);
+    return new THREE.Vector3(6.8, 4.15, 8.35 + zShift);
   }
 
   getDieCutTarget() {
-    return new THREE.Vector3(-0.35, 1.52, -0.32);
+    return new THREE.Vector3(-0.35, 1.48, this.furnitureSnapZ * 0.92);
   }
 
   startCameraTween(animate = true) {
@@ -635,6 +573,19 @@ export class CatalogScene {
       this.camera.updateMatrixWorld();
     }
 
+    const roomSnap = this.roomStore.getSnapshot();
+    this.roomManager.updateSmartCutaway(
+      this.camera,
+      this.interiorCenter,
+      roomSnap.autoCutaway,
+      roomSnap.selectedWallId,
+      this.dieCutMode || this.exporting,
+    );
+
+    if (this.wallGizmos?.enabled && this.wallGizmos.root.visible) {
+      this.wallGizmos.updateFloatingBadge();
+    }
+
     if (this.dieCutMode && this.dieCutStore && this.dieCutCompositor) {
       const wasDirty = this.dieCutCompositor.stencilDirty || camMoving || sceneMoving;
       this.dieCutCompositor.render(
@@ -668,6 +619,8 @@ export class CatalogScene {
   async exportImage(materialCode) {
     if (this.exporting) return false;
     this.exporting = true;
+    const prevGizmoVisible = this.wallGizmos ? this.wallGizmos.root.visible : false;
+    if (this.wallGizmos) this.wallGizmos.root.visible = false;
     try {
       const customRender = this.dieCutMode && this.dieCutStore && this.dieCutCompositor
         ? (target, exportCamera, exportWidth, exportHeight) => {
@@ -694,6 +647,7 @@ export class CatalogScene {
       downloadSnapshot(blob, `${prefix}-${materialCode}-4K.png`);
       return true;
     } finally {
+      if (this.wallGizmos) this.wallGizmos.root.visible = prevGizmoVisible;
       this.exporting = false;
       this.renderer.setRenderTarget(null);
       if (!this.dieCutMode) {
@@ -704,6 +658,22 @@ export class CatalogScene {
 
   getDiagnostics() {
     const azimuth = THREE.MathUtils.radToDeg(this.controls.getAzimuthalAngle());
+    const roomSnap = this.roomStore.getSnapshot();
+    const backWallEntry = this.roomManager.wallEntries.get("wall-back");
+    const wallRepeats = {};
+    for (const [id, entry] of this.roomManager.wallEntries) {
+      wallRepeats[id] = {
+        visible: entry.mesh.visible,
+        opacity: Math.round(entry.cutawayOpacity * 1000) / 1000,
+        repeat: entry.textures?.map
+          ? [
+              Math.round(entry.textures.map.repeat.x * 1000) / 1000,
+              Math.round(entry.textures.map.repeat.y * 1000) / 1000,
+            ]
+          : null,
+      };
+    }
+
     return {
       preserveDrawingBuffer: this.renderer.getContext().getContextAttributes().preserveDrawingBuffer,
       sceneGraph: this.scene.children.map((child) => child.name),
@@ -711,13 +681,38 @@ export class CatalogScene {
       activeMaterial: this.currentMaterial.id,
       activeWall: this.currentWall.id,
       activeFloor: this.currentFloor.id,
-      environmentMode: this.currentFloor.studio ? "studio" : "room",
+      environmentMode: roomSnap.preset === "cyclorama" ? "studio" : "room",
       environmentColors: {
-        wall: `#${this.wallMaterial.color.getHexString()}`,
-        floor: `#${this.floorMaterial.color.getHexString()}`,
+        wall: backWallEntry ? `#${backWallEntry.material.color.getHexString()}` : `#${this.roomManager.cycloramaWallMaterial.color.getHexString()}`,
+        floor: `#${this.roomManager.floorMaterial.color.getHexString()}`,
         background: `#${this.scene.background.getHexString()}`,
       },
-      studioCycloramaVisible: this.cyclorama.visible,
+      studioCycloramaVisible: this.roomManager.cyclorama.visible,
+      room: {
+        preset: roomSnap.preset,
+        roomWidth: roomSnap.roomWidth,
+        roomDepth: roomSnap.roomDepth,
+        roomHeight: roomSnap.roomHeight,
+        selectedWallId: roomSnap.selectedWallId,
+        autoCutaway: roomSnap.autoCutaway,
+        snapFurniture: roomSnap.snapFurniture,
+        furnitureSnapZ: Math.round(this.furnitureSnapZ * 1000) / 1000,
+        walls: roomSnap.walls,
+        wallRepeats,
+        floorRepeat: this.roomManager.floorTextures?.map
+          ? [
+              Math.round(this.roomManager.floorTextures.map.repeat.x * 1000) / 1000,
+              Math.round(this.roomManager.floorTextures.map.repeat.y * 1000) / 1000,
+            ]
+          : null,
+        shadowBounds: {
+          left: this.keyLight.shadow.camera.left,
+          right: this.keyLight.shadow.camera.right,
+          top: this.keyLight.shadow.camera.top,
+          bottom: this.keyLight.shadow.camera.bottom,
+          far: this.keyLight.shadow.camera.far,
+        },
+      },
       compareMode: this.compareMode,
       dieCutMode: this.dieCutMode,
       dieCutZones: this.dieCutStore?.getSnapshot().zones ?? null,
@@ -738,14 +733,13 @@ export class CatalogScene {
     cancelAnimationFrame(this.frame);
     this.resizeObserver.disconnect();
     this.unsubscribe();
+    this.unsubscribeRoom?.();
     this.unsubscribeDieCut?.();
     this.controls.dispose();
+    this.wallGizmos?.dispose();
     this.dieCutCompositor?.dispose();
+    this.roomManager?.dispose();
     disposeSceneResources(this.scene);
-    for (const assets of this.environmentTextureCache.values()) {
-      for (const key of ["map", "roughnessMap", "normalMap", "aoMap"]) assets[key]?.dispose();
-    }
-    this.environmentTextureCache.clear();
     this.environmentTarget?.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
