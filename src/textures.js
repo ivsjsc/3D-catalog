@@ -326,12 +326,8 @@ export function createImageAssets(image, material, anisotropy = 4, sourceTexture
   const canvas = makeCanvas(1024, 768);
   const context = canvas.getContext("2d");
   context.drawImage(image, 0, 0, canvas.width, canvas.height);
-  const map = sourceTexture ?? configureTexture(
-    new THREE.CanvasTexture(canvas),
-    THREE.SRGBColorSpace,
-    anisotropy,
-  );
-  configureTexture(map, THREE.SRGBColorSpace, anisotropy);
+  const map = configureTexture(new THREE.CanvasTexture(canvas), THREE.SRGBColorSpace, anisotropy);
+  sourceTexture?.dispose();
   return {
     map,
     roughnessMap: createRoughnessMap(canvas, material, anisotropy),

@@ -3,9 +3,45 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { CabinetModel, createDecor } from "./cabinetBuilder.js";
 import { downloadSnapshot, renderSnapshot } from "./snapshotExporter.js";
+import { findSwatch, WALL_SWATCHES, FLOOR_SWATCHES } from "./materialChannels.js";
 
 function easeInOutCubic(value) {
   return value < 0.5 ? 4 * value * value * value : 1 - Math.pow(-2 * value + 2, 3) / 2;
+}
+
+function createCycloramaGeometry() {
+  const profile = [];
+  const floorSegments = 20;
+  for (let index = 0; index <= floorSegments; index += 1) {
+    profile.push(new THREE.Vector2(12 - (13.2 * index / floorSegments), 0));
+  }
+  for (let index = 1; index <= 16; index += 1) {
+    const angle = (Math.PI / 2) * (index / 16);
+    profile.push(new THREE.Vector2(-3.6 + Math.cos(angle) * 2.4, Math.sin(angle) * 2.4));
+  }
+  for (let index = 1; index <= 12; index += 1) {
+    profile.push(new THREE.Vector2(-3.6, 2.4 + (5.6 * index / 12)));
+  }
+
+  const positions = [];
+  const uvs = [];
+  const indices = [];
+  profile.forEach((point, index) => {
+    positions.push(-15, point.y, point.x, 15, point.y, point.x);
+    uvs.push(0, index / (profile.length - 1), 1, index / (profile.length - 1));
+    if (index < profile.length - 1) {
+      const offset = index * 2;
+      indices.push(offset, offset + 1, offset + 2, offset + 1, offset + 3, offset + 2);
+    }
+  });
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  geometry.addGroup(0, floorSegments * 6, 0);
+  geometry.addGroup(floorSegments * 6, (profile.length - 1 - floorSegments) * 6, 1);
+  geometry.computeVertexNormals();
+  return geometry;
 }
 
 function disposeSceneResources(scene) {
@@ -29,14 +65,19 @@ function disposeSceneResources(scene) {
 }
 
 export class CatalogScene {
-  constructor(host, store, assetManager, materials) {
+  constructor(host, store, assetManager, materials, channelSwatches) {
     this.host = host;
     this.store = store;
     this.assetManager = assetManager;
     this.materials = materials;
+    this.wallSwatches = channelSwatches?.wall ?? [...WALL_SWATCHES];
+    this.floorSwatches = channelSwatches?.floor ?? [...FLOOR_SWATCHES];
+    this.environmentTextureCache = new Map();
     this.initialState = store.getSnapshot();
     this.currentMaterial = materials.find((material) => material.id === this.initialState.activeMaterial) ?? materials[0];
     this.currentScene = this.initialState.activeCabinet;
+    this.currentWall = findSwatch(this.wallSwatches, this.initialState.activeWall);
+    this.currentFloor = findSwatch(this.floorSwatches, this.initialState.activeFloor);
     this.compareMode = this.initialState.compareMode;
     this.models = new Map();
     this.decorGroups = new Map();
@@ -96,6 +137,8 @@ export class CatalogScene {
     this.controls.update();
 
     this.setupEnvironment();
+    this.applyWall(this.currentWall);
+    this.applyFloor(this.currentFloor);
     this.setupLights();
     this.activateCabinet(this.currentScene, false);
     if (this.compareMode) this.applyCompareLayout(false);
@@ -117,26 +160,35 @@ export class CatalogScene {
     room.dispose();
     pmrem.dispose();
 
-    const floorMaterial = new THREE.MeshStandardMaterial({ color: "#d8d1c4", roughness: 0.86 });
-    const wallMaterial = new THREE.MeshStandardMaterial({ color: "#e5dfd3", roughness: 0.92 });
+    this.floorMaterial = new THREE.MeshStandardMaterial({ color: "#d8d1c4", roughness: 0.86, envMapIntensity: 0.3 });
+    this.wallMaterial = new THREE.MeshStandardMaterial({ color: "#e5dfd3", roughness: 0.92, envMapIntensity: 0.24 });
     const trimMaterial = new THREE.MeshStandardMaterial({ color: "#c8c0b2", roughness: 0.72 });
-    const floor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), floorMaterial);
-    floor.rotation.x = -Math.PI / 2;
-    floor.position.y = -0.025;
-    floor.receiveShadow = true;
-    this.environment.add(floor);
 
-    const backWall = new THREE.Mesh(new THREE.BoxGeometry(18, 7, 0.14), wallMaterial);
-    backWall.position.set(0, 3.5, -3.55);
-    backWall.receiveShadow = true;
-    this.environment.add(backWall);
-    const sideWall = new THREE.Mesh(new THREE.BoxGeometry(0.14, 7, 12), wallMaterial);
-    sideWall.position.set(-6.5, 3.5, 0.5);
-    sideWall.receiveShadow = true;
-    this.environment.add(sideWall);
+    this.floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), this.floorMaterial);
+    this.floorMesh.rotation.x = -Math.PI / 2;
+    this.floorMesh.position.y = -0.025;
+    this.floorMesh.receiveShadow = true;
+    this.environment.add(this.floorMesh);
+
+    this.backWall = new THREE.Mesh(new THREE.BoxGeometry(18, 7, 0.14), this.wallMaterial);
+    this.backWall.position.set(0, 3.5, -3.55);
+    this.backWall.receiveShadow = true;
+    this.environment.add(this.backWall);
+    this.sideWall = new THREE.Mesh(new THREE.BoxGeometry(0.14, 7, 12), this.wallMaterial);
+    this.sideWall.position.set(-6.5, 3.5, 0.5);
+    this.sideWall.receiveShadow = true;
+    this.environment.add(this.sideWall);
+
+    this.cyclorama = new THREE.Mesh(createCycloramaGeometry(), [this.floorMaterial, this.wallMaterial]);
+    this.cyclorama.receiveShadow = true;
+    this.cyclorama.visible = false;
+    this.environment.add(this.cyclorama);
+
+    this.architecturalDetails = [];
     const baseboard = new THREE.Mesh(new THREE.BoxGeometry(18, 0.14, 0.08), trimMaterial);
     baseboard.position.set(0, 0.07, -3.44);
     this.environment.add(baseboard);
+    this.architecturalDetails.push(baseboard);
 
     const windowGlow = new THREE.MeshStandardMaterial({
       color: "#f5f1e6",
@@ -147,19 +199,109 @@ export class CatalogScene {
     const windowPanel = new THREE.Mesh(new THREE.BoxGeometry(2.3, 2.5, 0.035), windowGlow);
     windowPanel.position.set(3.15, 3.55, -3.43);
     this.environment.add(windowPanel);
+    this.architecturalDetails.push(windowPanel);
     for (const x of [1.96, 4.34]) {
       const frame = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.66, 0.09), trimMaterial);
       frame.position.set(x, 3.55, -3.36);
       this.environment.add(frame);
+      this.architecturalDetails.push(frame);
     }
     for (const y of [2.28, 4.82]) {
       const frame = new THREE.Mesh(new THREE.BoxGeometry(2.46, 0.08, 0.09), trimMaterial);
       frame.position.set(3.15, y, -3.36);
       this.environment.add(frame);
+      this.architecturalDetails.push(frame);
     }
     const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.055, 2.5, 0.08), trimMaterial);
     mullion.position.set(3.15, 3.55, -3.35);
     this.environment.add(mullion);
+    this.architecturalDetails.push(mullion);
+  }
+
+  getEnvironmentAssets(swatch, channel) {
+    const sourceMaterial = swatch.sourceMaterialId
+      ? this.materials.find((material) => material.id === swatch.sourceMaterialId)
+      : swatch;
+    if (!sourceMaterial) return null;
+    const key = `${channel}:${sourceMaterial.id}`;
+    if (!this.environmentTextureCache.has(key)) {
+      const source = this.assetManager.get(sourceMaterial);
+      const repeat = channel === "wall" ? 2 : 6;
+      const cloned = {};
+      for (const textureKey of ["map", "roughnessMap", "normalMap", "aoMap"]) {
+        const texture = source[textureKey].clone();
+        texture.wrapS = THREE.RepeatWrapping;
+        texture.wrapT = THREE.RepeatWrapping;
+        texture.repeat.set(repeat, repeat);
+        texture.needsUpdate = true;
+        cloned[textureKey] = texture;
+      }
+      cloned.normalScale = source.normalScale.clone();
+      this.environmentTextureCache.set(key, cloned);
+    }
+    return this.environmentTextureCache.get(key);
+  }
+
+  applyPbrEnvironment(target, assets) {
+    target.map = assets.map;
+    target.roughnessMap = assets.roughnessMap;
+    target.normalMap = assets.normalMap;
+    target.normalScale.copy(assets.normalScale);
+    target.aoMap = assets.aoMap;
+    target.aoMapIntensity = 0.38;
+    target.color.set("#ffffff");
+    target.roughness = 1;
+    target.needsUpdate = true;
+  }
+
+  clearPbrEnvironment(target, color, roughness) {
+    target.map = null;
+    target.roughnessMap = null;
+    target.normalMap = null;
+    target.aoMap = null;
+    target.color.set(color);
+    target.roughness = roughness;
+    target.needsUpdate = true;
+  }
+
+  updateEnvironmentVisibility() {
+    const studio = Boolean(this.currentFloor?.studio);
+    this.cyclorama.visible = studio;
+    this.floorMesh.visible = !studio;
+    this.backWall.visible = !studio;
+    this.sideWall.visible = !studio;
+    this.architecturalDetails.forEach((object) => {
+      object.visible = !studio;
+    });
+    const background = this.currentWall.type === "color" ? this.currentWall.value : "#e8e3d9";
+    this.scene.background.set(background);
+    this.scene.fog.color.set(background);
+  }
+
+  applyWall(swatch) {
+    this.currentWall = swatch;
+    if (swatch.type === "color") {
+      this.clearPbrEnvironment(this.wallMaterial, swatch.value, swatch.roughness ?? 0.92);
+    } else {
+      const assets = this.getEnvironmentAssets(swatch, "wall");
+      if (assets) this.applyPbrEnvironment(this.wallMaterial, assets);
+    }
+    this.updateEnvironmentVisibility();
+    this.invalidateShadows();
+  }
+
+  applyFloor(swatch) {
+    this.currentFloor = swatch;
+    if (swatch.studio && swatch.type === "color") {
+      this.clearPbrEnvironment(this.floorMaterial, swatch.value, swatch.roughness ?? 0.9);
+    } else if (swatch.type === "color") {
+      this.clearPbrEnvironment(this.floorMaterial, swatch.value, swatch.roughness ?? 0.9);
+    } else {
+      const assets = this.getEnvironmentAssets(swatch, "floor");
+      if (assets) this.applyPbrEnvironment(this.floorMaterial, assets);
+    }
+    this.updateEnvironmentVisibility();
+    this.invalidateShadows();
   }
 
   setupLights() {
@@ -290,6 +432,14 @@ export class CatalogScene {
         const material = this.materials.find((item) => item.id === change.value);
         if (material) this.applyMaterial(material);
       }
+      if (change.key === "activeWall") {
+        const swatch = findSwatch(this.wallSwatches, change.value);
+        if (swatch) this.applyWall(swatch);
+      }
+      if (change.key === "activeFloor") {
+        const swatch = findSwatch(this.floorSwatches, change.value);
+        if (swatch) this.applyFloor(swatch);
+      }
       if (change.key === "compareMode") this.setCompareMode(change.value);
     }
   }
@@ -407,6 +557,15 @@ export class CatalogScene {
       sceneGraph: this.scene.children.map((child) => child.name),
       activeCabinet: this.currentScene,
       activeMaterial: this.currentMaterial.id,
+      activeWall: this.currentWall.id,
+      activeFloor: this.currentFloor.id,
+      environmentMode: this.currentFloor.studio ? "studio" : "room",
+      environmentColors: {
+        wall: `#${this.wallMaterial.color.getHexString()}`,
+        floor: `#${this.floorMaterial.color.getHexString()}`,
+        background: `#${this.scene.background.getHexString()}`,
+      },
+      studioCycloramaVisible: this.cyclorama.visible,
       compareMode: this.compareMode,
       cameraAzimuthDegrees: azimuth,
       mainModel: this.getModel(this.currentScene, "main").getDiagnostics(),
@@ -427,6 +586,10 @@ export class CatalogScene {
     this.unsubscribe();
     this.controls.dispose();
     disposeSceneResources(this.scene);
+    for (const assets of this.environmentTextureCache.values()) {
+      for (const key of ["map", "roughnessMap", "normalMap", "aoMap"]) assets[key]?.dispose();
+    }
+    this.environmentTextureCache.clear();
     this.environmentTarget?.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();

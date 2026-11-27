@@ -38,7 +38,9 @@ button:focus-visible {
 .app-shell {
   position: relative;
   width: 100%;
+  max-width: 100vw;
   height: 100%;
+  overflow: clip;
   isolation: isolate;
   background: radial-gradient(circle at 60% 35%, #f3efe7 0%, #e5e0d6 72%);
 }
@@ -449,8 +451,140 @@ button:focus-visible {
   transform: translateX(-50%);
 }
 
+.dock-topline {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+  padding: 0 3px 9px;
+}
+
+.channel-segments {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgba(37, 50, 43, 0.07);
+}
+
+.channel-segment {
+  min-width: 52px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #7b8078;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  cursor: pointer;
+}
+
+.channel-segment.active {
+  background: rgba(250, 248, 243, 0.96);
+  color: var(--ink);
+  box-shadow: 0 2px 8px rgba(42, 39, 31, 0.08);
+}
+
+.combo-summary {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: #7b8078;
+  font-size: 9px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preset-row {
+  display: flex;
+  gap: 6px;
+  padding: 0 3px 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.preset-row::-webkit-scrollbar {
+  display: none;
+}
+
+.preset-button {
+  flex: 0 0 auto;
+  padding: 6px 10px;
+  border: 1px solid rgba(37, 50, 43, 0.11);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.36);
+  color: #737a72;
+  font-size: 9px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.preset-button.active {
+  border-color: rgba(37, 50, 43, 0.32);
+  background: rgba(37, 50, 43, 0.08);
+  color: var(--ink);
+}
+
+.channel-tools {
+  display: flex;
+  flex: 0 0 auto;
+  min-width: 0;
+  align-items: center;
+  gap: 7px;
+  margin-left: auto;
+}
+
+.color-tool,
+.channel-upload {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 30px;
+  padding: 4px 8px;
+  border: 1px solid rgba(37, 50, 43, 0.1);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.42);
+  color: #6f766e;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.color-tool[hidden],
+.channel-upload[hidden] {
+  display: none;
+}
+
+.color-tool input {
+  width: 26px;
+  height: 24px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.channel-upload {
+  cursor: pointer;
+}
+
+.channel-upload svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .dock-header {
   display: flex;
+  min-width: 0;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
@@ -459,10 +593,19 @@ button:focus-visible {
 
 .category-tabs {
   display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
   gap: 3px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.category-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .category-tab {
+  flex: 0 0 auto;
   padding: 7px 11px;
   border: 0;
   border-radius: 8px;
@@ -545,6 +688,10 @@ button:focus-visible {
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.06);
 }
 
+.swatch-image.solid-swatch {
+  background-image: none;
+}
+
 .swatch-image::after {
   content: "";
   position: absolute;
@@ -603,6 +750,7 @@ button:focus-visible {
 
 .compare-banner {
   position: absolute;
+  max-width: calc(100vw - 32px);
   top: 90px;
   left: 50%;
   z-index: 4;
@@ -683,6 +831,9 @@ button:focus-visible {
 
 .toast {
   position: absolute;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  text-align: center;
   top: 84px;
   left: 50%;
   z-index: 10;
@@ -716,6 +867,16 @@ button:focus-visible {
 }
 
 @media (max-width: 620px) {
+  .dock-topline { align-items: flex-start; gap: 8px; }
+  .channel-segment { min-width: 46px; padding: 6px 8px; font-size: 8px; }
+  .combo-summary { padding-top: 7px; font-size: 8px; }
+  .preset-row { padding-bottom: 8px; }
+  .preset-button { padding: 5px 8px; font-size: 8px; }
+  .channel-tools { gap: 5px; }
+  .color-tool { padding: 3px 6px; }
+  .color-tool span { display: none; }
+  .channel-upload { padding: 4px 6px; }
+  .channel-upload span { display: none; }
   .brand-subtitle { display: none; }
   .live-status { padding: 8px 10px; font-size: 8px; }
   .info-panel { top: 78px; left: 16px; width: 190px; }
@@ -731,8 +892,9 @@ button:focus-visible {
   .exit-client-button { width: 30px; height: 30px; }
   .tool-button { width: 40px; height: 40px; }
   .tool-group { padding: 4px; border-radius: 13px; }
-  .catalog-dock { bottom: 10px; width: calc(100vw - 20px); padding: 9px; border-radius: 18px; }
-  .dock-header { padding-bottom: 7px; }
+  .catalog-dock { bottom: 10px; width: calc(100vw - 20px); max-width: calc(100vw - 20px); padding: 9px; border-radius: 18px; }
+  .dock-header { gap: 8px; padding-bottom: 7px; }
+  .channel-tools { margin-left: 0; }
   .dock-caption { display: none; }
   .category-tab { padding: 6px 8px; font-size: 8px; }
   .swatch-list { grid-template-columns: repeat(6, 100px); gap: 5px; }

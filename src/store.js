@@ -4,8 +4,9 @@ function validateEntry(key, value) {
   if (key === "activeCabinet" && !CABINET_KINDS.has(value)) {
     throw new Error(`Unsupported cabinet: ${value}`);
   }
-  if (key === "activeMaterial" && (typeof value !== "string" || value.length === 0)) {
-    throw new Error("activeMaterial must be a non-empty material id");
+  if (["activeMaterial", "activeWall", "activeFloor"].includes(key)
+    && (typeof value !== "string" || value.length === 0)) {
+    throw new Error(`${key} must be a non-empty id`);
   }
   if ((key === "compareMode" || key === "clientMode") && typeof value !== "boolean") {
     throw new Error(`${key} must be a boolean`);

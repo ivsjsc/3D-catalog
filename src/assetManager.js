@@ -3,7 +3,7 @@ import { createImageAssets, createMaterialAssets } from "./textures.js";
 
 const sourceAssets = import.meta.glob("/src/assets/**/*.{webp,png}");
 const MAX_UPLOADS = 6;
-const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
+const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
 
 function normalizeAssetName(value) {
   return value
@@ -27,7 +27,7 @@ function displayName(file) {
 
 function inferCategory(file) {
   const key = normalizeAssetName(file);
-  if (/wood|oak|walnut|ash|teak|soi|oc-cho|tan-bi/.test(key)) return "wood";
+  if (/wood|oak|walnut|ash|teak|soi|oc-cho|tan-bi|(^|-)wd(-|$)/.test(key)) return "wood";
   if (/stone|marble|travertine|terrazzo|concrete|da/.test(key)) return "stone";
   return "solid";
 }
@@ -116,12 +116,12 @@ export class MaterialAssetManager {
     return this.cache.get(material.id);
   }
 
-  async createUpload(file) {
-    if (!file.type.startsWith("image/") || !["image/png", "image/webp"].includes(file.type)) {
-      throw new Error("Chỉ hỗ trợ tải lên ảnh PNG hoặc WebP.");
+  async createUpload(file, channel = "cabinet") {
+    if (!file.type.startsWith("image/") || !["image/png", "image/webp", "image/jpeg"].includes(file.type)) {
+      throw new Error("Chỉ hỗ trợ tải lên ảnh PNG, WebP hoặc JPEG.");
     }
     if (file.size > MAX_UPLOAD_BYTES) {
-      throw new Error("Ảnh tải lên phải nhỏ hơn 15 MB.");
+      throw new Error("Ảnh tải lên phải nhỏ hơn hoặc bằng 8 MB.");
     }
 
     const url = URL.createObjectURL(file);
@@ -129,15 +129,17 @@ export class MaterialAssetManager {
     let sourceTexture;
     try {
       sourceTexture = await this.textureLoader.loadAsync(url);
-      const id = `upload-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const id = `${channel}-upload-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
       const category = inferCategory(file.name);
+      const prefix = channel === "wall" ? "WL-UP" : channel === "floor" ? "FL-UP" : "UP";
       const material = {
         id,
         name: displayName(file.name),
-        code: `UP-${String(this.uploadRecords.length + 1).padStart(2, "0")}`,
+        code: `${prefix}-${String(this.uploadRecords.length + 1).padStart(2, "0")}`,
         category,
+        channel,
         color: "#ffffff",
-        roughness: category === "stone" ? 0.42 : 0.68,
+        roughness: channel === "cabinet" ? (category === "stone" ? 0.42 : 0.68) : 0.86,
         bumpScale: category === "stone" ? 0.018 : 0.012,
         pattern: "image",
         finish: "User Upload",
@@ -154,7 +156,7 @@ export class MaterialAssetManager {
       );
       material.thumbnail = assets.thumbnail;
       this.cache.set(id, assets);
-      this.uploadRecords.push({ id, url });
+      this.uploadRecords.push({ id, url, channel });
 
       let replacedId = null;
       if (this.uploadRecords.length > MAX_UPLOADS) {
