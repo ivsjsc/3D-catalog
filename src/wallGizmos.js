@@ -431,7 +431,13 @@ export class WallGizmoController {
       this.pointerDownInfo = null;
 
       if (dist < 6 && elapsed < 450) {
+        if (typeof this.shouldIgnoreClick === "function" && this.shouldIgnoreClick(event)) {
+          return;
+        }
         const hitWallId = this.raycastWall(event.clientX, event.clientY);
+        if (hitWallId && typeof this.onWallSelected === "function") {
+          this.onWallSelected(hitWallId);
+        }
         this.roomStore.selectWall(hitWallId);
       }
     } else {

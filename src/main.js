@@ -28,6 +28,15 @@ import {
   createRoomStore,
   radToDeg,
 } from "./roomStore.js";
+import {
+  CATALOG_PAGES,
+  FURNITURE_CATALOG,
+  getFurnitureMeta,
+} from "./catalogPages.js";
+import {
+  createModuleStore,
+  computeDualWallSnap,
+} from "./modularFurniture.js";
 
 const app = document.querySelector("#app");
 const loading = document.querySelector("#loading");
@@ -59,6 +68,12 @@ const icons = {
   plus: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>`,
   trash: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m-8 3v9a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-9"/></svg>`,
   flip: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18"/><path d="m4 8 5 4-5 4V8Zm16 0-5 4 5 4V8Z"/></svg>`,
+  chevronLeft: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>`,
+  chevronRight: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>`,
+  bookOpen: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h7a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H2V5Zm20 0h-7a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h8V5Z"/></svg>`,
+  rotateRight: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>`,
+  copy: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`,
+  tearSheet: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M7 7h10v7H7zM7 17h3m4 0h3"/></svg>`,
 };
 
 app.innerHTML = `
@@ -324,6 +339,58 @@ app.innerHTML = `
       </div>
     </aside>
 
+    <!-- Catalog Page-Flip Navigation -->
+    <div class="catalog-page-nav" id="catalog-page-nav" aria-label="Điều hướng trang Catalog">
+      <button type="button" class="cat-nav-arrow" id="cat-prev-btn" title="Trang trước" aria-label="Trang Catalog trước">${icons.chevronLeft}</button>
+      <button type="button" class="cat-page-pill" id="cat-index-btn" title="Mở Mục lục Catalog">
+        ${icons.bookOpen}
+        <span class="cat-page-num" id="cat-page-num">Trang 01 / 05</span>
+        <span class="cat-page-sep">·</span>
+        <span class="cat-page-title" id="cat-page-title">Bếp Chữ I Hiện Đại</span>
+      </button>
+      <button type="button" class="cat-nav-arrow" id="cat-next-btn" title="Trang sau" aria-label="Trang Catalog sau">${icons.chevronRight}</button>
+    </div>
+
+    <!-- Catalog Index Drawer -->
+    <aside class="catalog-drawer" id="catalog-index-drawer" aria-label="Mục lục Catalog">
+      <div class="room-panel-header">
+        <div>
+          <span class="room-panel-eyebrow">ATELIER LOOKBOOK</span>
+          <h2>Mục lục Catalog</h2>
+        </div>
+        <button type="button" class="room-close-btn" id="cat-index-close" aria-label="Đóng Mục lục">${icons.exit}</button>
+      </div>
+      <div class="catalog-page-list" id="catalog-page-list"></div>
+    </aside>
+
+    <!-- Add Modular Furniture Drawer -->
+    <aside class="catalog-drawer" id="furniture-drawer" aria-label="Thêm nội thất vào góc chữ V">
+      <div class="room-panel-header">
+        <div>
+          <span class="room-panel-eyebrow">MODULAR FURNITURE</span>
+          <h2>+ Thêm nội thất</h2>
+        </div>
+        <button type="button" class="room-close-btn" id="furniture-drawer-close" aria-label="Đóng danh sách nội thất">${icons.exit}</button>
+      </div>
+      <div class="furniture-catalog-list" id="furniture-catalog-list"></div>
+    </aside>
+
+    <!-- Per-Item Floating Module Inspector -->
+    <section class="module-inspector" id="module-inspector" aria-label="Chỉnh sửa món nội thất đang chọn">
+      <div class="mi-title-wrap">
+        <span class="wall-badge-dot"></span>
+        <strong id="mi-label">Tủ Bếp Dưới</strong>
+        <span class="mi-hint" id="mi-hint">Kéo trên sàn để áp tường tự động</span>
+      </div>
+      <div class="mi-actions">
+        <button type="button" class="mi-btn" id="mi-rotate-btn">${icons.rotateRight}<span>Xoay 90°</span></button>
+        <button type="button" class="mi-btn" id="mi-dup-btn">${icons.copy}<span>Nhân đôi</span></button>
+        <button type="button" class="mi-btn" id="mi-color-btn">${icons.layers}<span>Đổi màu riêng</span></button>
+        <button type="button" class="mi-btn danger" id="mi-del-btn">${icons.trash}<span>Xóa</span></button>
+        <button type="button" class="wi-icon-btn" id="mi-close-btn" title="Bỏ chọn" aria-label="Bỏ chọn">${icons.exit}</button>
+      </div>
+    </section>
+
     <div class="client-actions" id="client-actions">
       <div class="client-label"><span class="live-dot"></span>CHẾ ĐỘ KHÁCH HÀNG</div>
       <button class="confirm-button" id="confirm-button">${icons.confirm}<span>Chốt mã màu này</span></button>
@@ -332,6 +399,7 @@ app.innerHTML = `
 
     <nav class="scene-tools" aria-label="Công cụ catalog">
       <div class="tool-group">
+        <button class="tool-button" id="add-furniture-btn" data-tooltip="Thêm nội thất" aria-label="Mở danh sách thêm nội thất" aria-pressed="false">${icons.plus}</button>
         <button class="tool-button active" data-scene="kitchen" data-tooltip="Phối cảnh bếp" aria-label="Hiển thị phối cảnh bếp" aria-pressed="true">${icons.kitchen}</button>
         <button class="tool-button" data-scene="wardrobe" data-tooltip="Phối cảnh tủ áo" aria-label="Hiển thị phối cảnh tủ áo" aria-pressed="false">${icons.wardrobe}</button>
       </div>
@@ -340,6 +408,7 @@ app.innerHTML = `
         <button class="tool-button" id="diecut-button" data-tooltip="Ướm tấm mẫu MDF (D)" aria-label="Bật chế độ Ướm Tấm Mẫu MDF" aria-pressed="false">${icons.diecut}</button>
         <button class="tool-button" id="compare-button" data-tooltip="So sánh mã màu" aria-label="So sánh mã gốc và mã đang chọn" aria-pressed="false">${icons.compare}</button>
         <button class="tool-button" id="upload-button" data-tooltip="Tải texture tủ" aria-label="Tải texture tủ PNG, WebP hoặc JPEG">${icons.upload}</button>
+        <button class="tool-button" id="export-catalog-button" data-tooltip="Xuất trang Catalog" aria-label="Xuất trang Catalog kèm bảng mã vật liệu">${icons.tearSheet}</button>
         <button class="tool-button" id="export-button" data-tooltip="Xuất ảnh 4K" aria-label="Tải ảnh chụp 4K chất lượng cao">${icons.export}</button>
         <button class="tool-button" id="client-button" data-tooltip="Chế độ Khách hàng" aria-label="Bật chế độ khách hàng" aria-pressed="false">${icons.client}</button>
       </div>
@@ -354,10 +423,11 @@ app.innerHTML = `
     <section class="catalog-dock" id="catalog-dock" aria-label="Bảng chọn vật liệu">
       <div class="dock-topline">
         <div class="channel-segments" id="channel-segments" role="tablist" aria-label="Kênh vật liệu">
-          <button class="channel-segment active" data-channel="cabinet" role="tab" aria-selected="true">TỦ</button>
+          <button class="channel-segment active" data-channel="cabinet" role="tab" aria-selected="true">TỦ / NỘI THẤT</button>
           <button class="channel-segment" data-channel="wall" role="tab" aria-selected="false">TƯỜNG</button>
           <button class="channel-segment" data-channel="floor" role="tab" aria-selected="false">NỀN</button>
         </div>
+        <div class="zone-subbar" id="zone-subbar" aria-label="Chọn vùng áp vật liệu"></div>
         <div class="combo-summary" id="combo-summary">Tủ WD-01 · Tường Trắng Sữa · Nền Studio Kem</div>
         <button class="dock-collapse-btn" id="dock-collapse-btn" type="button" aria-label="Thu gọn bảng vật liệu" title="Thu gọn bảng vật liệu" aria-expanded="true">
           ${icons.chevronDown}
@@ -411,12 +481,26 @@ const dieCutStore = createDieCutStudioStore({
 });
 
 const uiVisibility = createUiVisibilityStore();
+const moduleStore = createModuleStore(CATALOG_PAGES[0].modules);
 
+let currentPageIndex = 0;
 let activeChannel = "cabinet";
+let activeCabinetZone = "all"; // "all" | "base" | "upper" | "stone"
+let activeWallTarget = "both"; // "both" | "left" | "right"
 const activeTabs = { cabinet: "wood", wall: "paint", floor: "studio" };
 const dieCutTabs = { cabinet: "wood", wall: "wood", floor: "wood" };
 let roomPanelOpen = false;
+let catalogIndexOpen = false;
+let furnitureDrawerOpen = false;
 let perWallMaterialMode = false;
+let perModuleMaterialMode = false;
+
+function isPerWallEditingActive() {
+  if (isDieCutEnabled()) return false;
+  const selectedWall = roomStore.getWall();
+  if (!selectedWall) return false;
+  return perWallMaterialMode || Boolean(selectedWall.materialId);
+}
 
 let materials = [...MATERIALS];
 const wallSwatches = [...WALL_SWATCHES];
@@ -445,7 +529,31 @@ const exportButton = document.querySelector("#export-button");
 const uploadButton = document.querySelector("#upload-button");
 const uploadInput = document.querySelector("#texture-upload");
 const channelSegments = document.querySelector("#channel-segments");
+const zoneSubbar = document.querySelector("#zone-subbar");
 const categoryTabs = document.querySelector("#category-tabs");
+
+// Catalog Page-Flip, Drawers & Module Inspector Elements
+const catPrevBtn = document.querySelector("#cat-prev-btn");
+const catNextBtn = document.querySelector("#cat-next-btn");
+const catIndexBtn = document.querySelector("#cat-index-btn");
+const catPageNum = document.querySelector("#cat-page-num");
+const catPageTitle = document.querySelector("#cat-page-title");
+const catalogIndexDrawer = document.querySelector("#catalog-index-drawer");
+const catIndexClose = document.querySelector("#cat-index-close");
+const catalogPageList = document.querySelector("#catalog-page-list");
+const addFurnitureBtn = document.querySelector("#add-furniture-btn");
+const furnitureDrawer = document.querySelector("#furniture-drawer");
+const furnitureDrawerClose = document.querySelector("#furniture-drawer-close");
+const furnitureCatalogList = document.querySelector("#furniture-catalog-list");
+const exportCatalogButton = document.querySelector("#export-catalog-button");
+const moduleInspector = document.querySelector("#module-inspector");
+const miLabel = document.querySelector("#mi-label");
+const miHint = document.querySelector("#mi-hint");
+const miRotateBtn = document.querySelector("#mi-rotate-btn");
+const miDupBtn = document.querySelector("#mi-dup-btn");
+const miColorBtn = document.querySelector("#mi-color-btn");
+const miDelBtn = document.querySelector("#mi-del-btn");
+const miCloseBtn = document.querySelector("#mi-close-btn");
 const presetRow = document.querySelector("#preset-row");
 const comboSummary = document.querySelector("#combo-summary");
 const wallColorTool = document.querySelector("#wall-color-tool");
@@ -574,7 +682,7 @@ function getTabsForChannel(channel) {
     return mdfTabs;
   }
   // In 3D mode, also allow wood/stone wall cladding when a wall is selected in Per-Wall Material mode
-  if (channel === "wall" && perWallMaterialMode && roomStore.getSnapshot().selectedWallId) {
+  if (channel === "wall" && isPerWallEditingActive()) {
     return [
       ...CHANNELS.wall.tabs,
       { id: "wood", label: "VÂN GỖ ỐP VÁCH" },
@@ -598,10 +706,29 @@ function selectedSwatch(channel) {
     const slab = dieCutStore.getActiveSlab(channel);
     return resolveAnySwatch(slab.swatchId, allCollections());
   }
-  if (channel === "wall" && perWallMaterialMode) {
-    const selectedWall = roomStore.getWall();
-    if (selectedWall?.materialId) {
-      return resolveAnySwatch(selectedWall.materialId, allCollections());
+  if (channel === "cabinet") {
+    if (perModuleMaterialMode) {
+      const selMod = moduleStore.getModule();
+      const ovId = selMod?.materialOverrides?.all ?? selMod?.materialOverrides?.base;
+      if (ovId) return findSwatch(materials, ovId);
+    }
+    if (catalog?.zoneMaterialIds && activeCabinetZone !== "all") {
+      return findSwatch(materials, catalog.zoneMaterialIds[activeCabinetZone]);
+    }
+  }
+  if (channel === "wall") {
+    if (isPerWallEditingActive()) {
+      const selectedWall = roomStore.getWall();
+      if (selectedWall?.materialId) {
+        return resolveAnySwatch(selectedWall.materialId, allCollections());
+      }
+    }
+    if (activeWallTarget === "left") {
+      const w = roomStore.getWall("wall-left");
+      if (w?.materialId) return resolveAnySwatch(w.materialId, allCollections());
+    } else if (activeWallTarget === "right") {
+      const w = roomStore.getWall("wall-back");
+      if (w?.materialId) return resolveAnySwatch(w.materialId, allCollections());
     }
   }
   const key = channel === "wall" ? "activeWall" : channel === "floor" ? "activeFloor" : "activeMaterial";
@@ -693,7 +820,7 @@ function updateComboSummary() {
 }
 
 function getPoolForChannel(channel) {
-  if (!isDieCutEnabled() && channel === "wall" && perWallMaterialMode && roomStore.getSnapshot().selectedWallId) {
+  if (channel === "wall" && isPerWallEditingActive()) {
     return [...wallSwatches, ...materials];
   }
   return channelCollection(channel);
@@ -1175,8 +1302,12 @@ function syncInterface() {
   if (dieCut) {
     sceneEyebrow.textContent = "DIE-CUT SAMPLE STUDIO · ƯỚM TẤM MẪU";
   } else {
-    sceneEyebrow.textContent = state.activeCabinet === "kitchen" ? "KITCHEN COMPOSITION" : "WARDROBE COMPOSITION";
+    const page = CATALOG_PAGES[currentPageIndex];
+    sceneEyebrow.textContent = page?.eyebrow ?? (state.activeCabinet === "kitchen" ? "KITCHEN COMPOSITION" : "WARDROBE COMPOSITION");
   }
+  renderZoneSubbar();
+  syncModuleInspector();
+  syncCatalogPageNav();
 
   document.querySelectorAll("[data-scene]").forEach((button) => {
     const active = button.dataset.scene === state.activeCabinet;
@@ -1241,18 +1372,59 @@ function selectSwatch(id, channel = activeChannel) {
     return;
   }
 
-  // Per-wall individual material assignment when a wall is selected & perWallMaterialMode is active
+  // Per-module individual color override
+  const selectedMod = moduleStore.getModule();
+  if (channel === "cabinet" && perModuleMaterialMode && selectedMod) {
+    moduleStore.updateModule(selectedMod.id, {
+      materialOverrides: { ...selectedMod.materialOverrides, all: id },
+    });
+    showToast(`Đã đổi màu riêng cho ${selectedMod.label}`);
+    syncInterface();
+    return;
+  }
+
+  // Multi-zone cabinet material assignment
+  if (channel === "cabinet" && catalog && activeCabinetZone !== "all") {
+    catalog.setZoneMaterial(activeCabinetZone, id);
+    if (activeCabinetZone === "base") {
+      store.update({ activeMaterial: id });
+    } else {
+      syncInterface();
+    }
+    const zoneName = { base: "Tủ dưới", upper: "Tủ trên", stone: "Mặt đá / Bàn" }[activeCabinetZone];
+    showToast(`Đã áp vật liệu cho ${zoneName}`);
+    return;
+  }
+
+  // Per-wall individual material assignment when a wall is selected & per-wall editing is active
   const selectedWallId = roomStore.getSnapshot().selectedWallId;
-  if (channel === "wall" && perWallMaterialMode && selectedWallId) {
+  if (channel === "wall" && isPerWallEditingActive() && selectedWallId) {
     roomStore.updateWall(selectedWallId, { materialId: id });
     showToast(`Đã ốp riêng cho ${roomStore.getWall(selectedWallId)?.label ?? "tường"}`);
     syncInterface();
     return;
   }
 
+  // Multi-zone wall target (Cả 2 tường / Tường trái / Tường phải)
+  if (channel === "wall" && activeWallTarget !== "both") {
+    const targetWallId = activeWallTarget === "left" ? "wall-left" : "wall-back";
+    roomStore.updateWall(targetWallId, { materialId: id });
+    showToast(`Đã đổi màu ${activeWallTarget === "left" ? "Tường trái" : "Tường phải"}`);
+    syncInterface();
+    return;
+  }
+
+  if (channel === "wall" && activeWallTarget === "both") {
+    roomStore.updateWall("wall-left", { materialId: null });
+    roomStore.updateWall("wall-back", { materialId: null });
+  }
+
   const key = channel === "wall" ? "activeWall" : channel === "floor" ? "activeFloor" : "activeMaterial";
   const nativeCol = channel === "wall" ? wallSwatches : channel === "floor" ? floorSwatches : materials;
   if (nativeCol.some((item) => item.id === id)) {
+    if (channel === "cabinet" && catalog) {
+      catalog.setZoneMaterial("all", id);
+    }
     store.update({ [key]: id });
   }
 }
@@ -1436,6 +1608,176 @@ async function exportSelection() {
   }
 }
 
+function renderZoneSubbar() {
+  if (!zoneSubbar) return;
+  if (isDieCutEnabled() || activeChannel === "floor") {
+    zoneSubbar.hidden = true;
+    zoneSubbar.replaceChildren();
+    return;
+  }
+  zoneSubbar.hidden = false;
+  const items = activeChannel === "cabinet"
+    ? [
+        { id: "all", label: "Toàn bộ" },
+        { id: "base", label: "Tủ dưới" },
+        { id: "upper", label: "Tủ trên" },
+        { id: "stone", label: "Mặt đá / Bàn" },
+      ]
+    : [
+        { id: "both", label: "Cả 2 tường" },
+        { id: "left", label: "Tường trái" },
+        { id: "right", label: "Tường phải" },
+      ];
+  const current = activeChannel === "cabinet" ? activeCabinetZone : activeWallTarget;
+  const frag = document.createDocumentFragment();
+  items.forEach((item) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `zone-sub-pill${current === item.id ? " active" : ""}`;
+    btn.dataset.zoneTarget = item.id;
+    btn.textContent = item.label;
+    frag.append(btn);
+  });
+  zoneSubbar.replaceChildren(frag);
+}
+
+function syncCatalogPageNav() {
+  const page = CATALOG_PAGES[currentPageIndex] ?? CATALOG_PAGES[0];
+  if (catPageNum) catPageNum.textContent = `Trang ${page.number} / ${String(CATALOG_PAGES.length).padStart(2, "0")}`;
+  if (catPageTitle) catPageTitle.textContent = page.title;
+  if (catalogIndexDrawer) {
+    catalogIndexDrawer.classList.toggle("open", catalogIndexOpen && !store.state.clientMode);
+  }
+  if (furnitureDrawer) {
+    furnitureDrawer.classList.toggle("open", furnitureDrawerOpen && !store.state.clientMode);
+  }
+  if (addFurnitureBtn) {
+    addFurnitureBtn.classList.toggle("active", furnitureDrawerOpen);
+    addFurnitureBtn.setAttribute("aria-pressed", String(furnitureDrawerOpen));
+  }
+}
+
+function renderCatalogIndex() {
+  if (!catalogPageList) return;
+  const frag = document.createDocumentFragment();
+  CATALOG_PAGES.forEach((page, idx) => {
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = `cat-index-card${idx === currentPageIndex ? " active" : ""}`;
+    card.dataset.pageIndex = String(idx);
+    card.innerHTML = `
+      <div class="cic-num">${page.number}</div>
+      <div class="cic-body">
+        <strong>${page.title}</strong>
+        <span>${page.description}</span>
+      </div>
+    `;
+    frag.append(card);
+  });
+  catalogPageList.replaceChildren(frag);
+}
+
+function renderFurnitureCatalog() {
+  if (!furnitureCatalogList) return;
+  const frag = document.createDocumentFragment();
+  FURNITURE_CATALOG.forEach((item) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "furniture-item-card";
+    btn.dataset.furnitureType = item.type;
+    btn.innerHTML = `
+      <div class="fic-meta">
+        <span class="fic-cat">${item.category}</span>
+        <strong>${item.label}</strong>
+        <small>${item.dims}</small>
+      </div>
+      <span class="fic-add">+ Thêm</span>
+    `;
+    frag.append(btn);
+  });
+  furnitureCatalogList.replaceChildren(frag);
+}
+
+function syncModuleInspector() {
+  if (!moduleInspector) return;
+  const mod = moduleStore.getModule();
+  const show = Boolean(mod) && !isDieCutEnabled() && !store.state.compareMode && !store.state.clientMode;
+  moduleInspector.classList.toggle("visible", show);
+  if (mod) {
+    miLabel.textContent = mod.label;
+    miColorBtn.classList.toggle("active", perModuleMaterialMode);
+    miHint.textContent = perModuleMaterialMode
+      ? "Chọn mã màu bên dưới để đổi riêng món này"
+      : "Kéo trên sàn để áp tường tự động";
+  } else {
+    perModuleMaterialMode = false;
+  }
+}
+
+function goToCatalogPage(index, animate = true) {
+  const nextIdx = ((index % CATALOG_PAGES.length) + CATALOG_PAGES.length) % CATALOG_PAGES.length;
+  currentPageIndex = nextIdx;
+  const page = CATALOG_PAGES[nextIdx];
+  perModuleMaterialMode = false;
+  roomStore.selectWall(null);
+  moduleStore.loadModules(page.modules);
+
+  const pal = page.palette;
+  if (catalog) {
+    catalog.setZoneMaterial("base", pal.base);
+    catalog.setZoneMaterial("upper", pal.upper);
+    catalog.setZoneMaterial("stone", pal.stone);
+    catalog.focusCameraOnPage(page, animate);
+  }
+  roomStore.updateWall("wall-left", { materialId: pal.wallLeft ?? null });
+  roomStore.updateWall("wall-back", { materialId: pal.wallRight ?? null });
+  store.update({
+    activeMaterial: pal.base,
+    activeWall: pal.wallRight ?? WALL_SWATCHES[0].id,
+    activeFloor: pal.floor ?? FLOOR_SWATCHES[0].id,
+  });
+
+  renderCatalogIndex();
+  renderSwatches();
+  syncInterface();
+  showToast(`Trang ${page.number}: ${page.title}`);
+}
+
+async function exportCatalogPageSheet() {
+  if (!catalog || catalog.exporting) return;
+  const page = CATALOG_PAGES[currentPageIndex] ?? CATALOG_PAGES[0];
+  exportCatalogButton.disabled = true;
+  showToast("Đang xuất trang Catalog 4K…", 8000);
+  try {
+    const col = allCollections();
+    const resolveColor = (sw) => (sw?.type === "color" ? sw.value : sw?.baseColor ?? sw?.palette?.[0] ?? "#c8bfb0");
+    const baseMat = findSwatch(materials, catalog.zoneMaterialIds.base);
+    const upperMat = findSwatch(materials, catalog.zoneMaterialIds.upper);
+    const stoneMat = findSwatch(materials, catalog.zoneMaterialIds.stone);
+    const leftWallId = roomStore.getWall("wall-left")?.materialId ?? store.state.activeWall;
+    const rightWallId = roomStore.getWall("wall-back")?.materialId ?? store.state.activeWall;
+    const leftWall = resolveAnySwatch(leftWallId, col);
+    const rightWall = resolveAnySwatch(rightWallId, col);
+    const floor = findSwatch(floorSwatches, store.state.activeFloor);
+
+    const legendItems = [
+      { role: "Tủ dưới", code: baseMat.code, label: getSwatchLabel(baseMat), color: resolveColor(baseMat) },
+      { role: "Tủ trên", code: upperMat.code, label: getSwatchLabel(upperMat), color: resolveColor(upperMat) },
+      { role: "Mặt đá / Bàn", code: stoneMat.code, label: getSwatchLabel(stoneMat), color: resolveColor(stoneMat) },
+      { role: "Tường trái", code: leftWall.code, label: getSwatchLabel(leftWall), color: resolveColor(leftWall) },
+      { role: "Tường phải", code: rightWall.code, label: getSwatchLabel(rightWall), color: resolveColor(rightWall) },
+      { role: "Nền / Sàn", code: floor.code, label: getSwatchLabel(floor), color: resolveColor(floor) },
+    ];
+    await catalog.exportCatalogTearSheet(page, legendItems);
+    showToast(`Đã xuất trang Catalog ${page.number}`);
+  } catch (error) {
+    console.error(error);
+    showToast(error.message || "Không thể xuất trang Catalog.");
+  } finally {
+    exportCatalogButton.disabled = false;
+  }
+}
+
 async function init() {
   try {
     assetManager = new MaterialAssetManager();
@@ -1444,9 +1786,12 @@ async function init() {
       if (!material.thumbnail) materialThumbnails.set(material.id, createMaterialThumbnail(material));
     });
     renderPresets();
+    renderCatalogIndex();
+    renderFurnitureCatalog();
     setChannel("cabinet");
     await new Promise((resolve) => setTimeout(resolve, 0));
 
+    const firstPage = CATALOG_PAGES[0];
     catalog = new CatalogScene(
       sceneHost,
       store,
@@ -1455,6 +1800,12 @@ async function init() {
       { wall: wallSwatches, floor: floorSwatches },
       {
         roomStore,
+        moduleStore,
+        zoneMaterials: {
+          base: firstPage.palette.base,
+          upper: firstPage.palette.upper,
+          stone: firstPage.palette.stone,
+        },
         dieCutStore,
         onDieCutBoundsChange: () => {
           positionDieCutToolbar();
@@ -1463,6 +1814,7 @@ async function init() {
         onWallBadgeUpdate: handleWallBadgeUpdate,
       },
     );
+    goToCatalogPage(0, false);
     loading.classList.add("done");
   } catch (error) {
     console.error(error);
@@ -1508,12 +1860,111 @@ store.subscribe((detail) => {
 });
 
 roomStore.subscribe((detail) => {
-  if (detail.reason === "select" && detail.wallId) {
+  if (detail.reason === "select") {
+    perWallMaterialMode = false;
     renderTabs();
     renderSwatches();
+    syncInterface();
+    return;
   }
   syncRoomBuilderUi();
 });
+
+moduleStore.subscribe(() => {
+  syncModuleInspector();
+});
+
+// Catalog Page-Flip, Drawers, Zone Subbar & Module Inspector Events
+catPrevBtn?.addEventListener("click", () => goToCatalogPage(currentPageIndex - 1));
+catNextBtn?.addEventListener("click", () => goToCatalogPage(currentPageIndex + 1));
+catIndexBtn?.addEventListener("click", () => {
+  catalogIndexOpen = !catalogIndexOpen;
+  if (catalogIndexOpen) {
+    furnitureDrawerOpen = false;
+    roomPanelOpen = false;
+  }
+  syncCatalogPageNav();
+  syncRoomBuilderUi();
+});
+catIndexClose?.addEventListener("click", () => {
+  catalogIndexOpen = false;
+  syncCatalogPageNav();
+});
+catalogPageList?.addEventListener("click", (event) => {
+  const card = event.target.closest("[data-page-index]");
+  if (!card) return;
+  catalogIndexOpen = false;
+  goToCatalogPage(Number(card.dataset.pageIndex));
+});
+
+addFurnitureBtn?.addEventListener("click", () => {
+  furnitureDrawerOpen = !furnitureDrawerOpen;
+  if (furnitureDrawerOpen) {
+    catalogIndexOpen = false;
+    roomPanelOpen = false;
+  }
+  syncCatalogPageNav();
+  syncRoomBuilderUi();
+});
+furnitureDrawerClose?.addEventListener("click", () => {
+  furnitureDrawerOpen = false;
+  syncCatalogPageNav();
+});
+furnitureCatalogList?.addEventListener("click", (event) => {
+  const card = event.target.closest("[data-furniture-type]");
+  if (!card) return;
+  const type = card.dataset.furnitureType;
+  const meta = getFurnitureMeta(type);
+  const offset = (Math.random() - 0.5) * 1.4;
+  const snapped = computeDualWallSnap([offset, meta.defaultY ?? 0, 0.2], 0, meta, roomStore.getSnapshot());
+  moduleStore.addModule(type, snapped.position, snapped.rotationY);
+  roomStore.selectWall(null);
+  furnitureDrawerOpen = false;
+  syncCatalogPageNav();
+  showToast(`Đã thêm ${meta.label} · Kéo để đặt vị trí`);
+});
+
+zoneSubbar?.addEventListener("click", (event) => {
+  const btn = event.target.closest("[data-zone-target]");
+  if (!btn) return;
+  const target = btn.dataset.zoneTarget;
+  if (activeChannel === "cabinet") {
+    activeCabinetZone = target;
+    if (target === "stone") setTab("stone");
+    else if (activeTabs.cabinet === "stone") setTab("wood");
+  } else if (activeChannel === "wall") {
+    activeWallTarget = target;
+  }
+  renderZoneSubbar();
+  renderSwatches();
+  syncInterface();
+});
+
+miRotateBtn?.addEventListener("click", () => {
+  moduleStore.rotateModule90();
+});
+miDupBtn?.addEventListener("click", () => {
+  const copy = moduleStore.duplicateModule();
+  if (copy) showToast(`Đã nhân đôi ${copy.label}`);
+});
+miColorBtn?.addEventListener("click", () => {
+  perModuleMaterialMode = !perModuleMaterialMode;
+  if (perModuleMaterialMode) setChannel("cabinet");
+  syncModuleInspector();
+  renderSwatches();
+});
+miDelBtn?.addEventListener("click", () => {
+  const mod = moduleStore.getModule();
+  if (mod && moduleStore.removeModule(mod.id)) {
+    perModuleMaterialMode = false;
+    showToast(`Đã xóa ${mod.label}`);
+  }
+});
+miCloseBtn?.addEventListener("click", () => {
+  perModuleMaterialMode = false;
+  moduleStore.selectModule(null);
+});
+exportCatalogButton?.addEventListener("click", exportCatalogPageSheet);
 
 dieCutStore.subscribe((detail) => {
   if (detail.reason === "activeZone") {

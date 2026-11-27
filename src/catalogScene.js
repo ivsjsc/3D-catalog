@@ -2,12 +2,13 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { CabinetModel, createDecor } from "./cabinetBuilder.js";
-import { downloadSnapshot, renderSnapshot } from "./snapshotExporter.js";
+import { downloadSnapshot, renderCatalogTearSheet, renderSnapshot } from "./snapshotExporter.js";
 import { findSwatch, WALL_SWATCHES, FLOOR_SWATCHES } from "./materialChannels.js";
 import { DieCutCompositor } from "./dieCutCompositor.js";
 import { ParametricRoomManager } from "./roomEnvironment.js";
 import { WallGizmoController } from "./wallGizmos.js";
 import { createRoomStore } from "./roomStore.js";
+import { ModularFurniturePiece, ModuleGizmoController } from "./modularFurniture.js";
 
 function easeInOutCubic(value) {
   return value < 0.5 ? 4 * value * value * value : 1 - Math.pow(-2 * value + 2, 3) / 2;
@@ -42,12 +43,19 @@ export class CatalogScene {
     this.wallSwatches = channelSwatches?.wall ?? [...WALL_SWATCHES];
     this.floorSwatches = channelSwatches?.floor ?? [...FLOOR_SWATCHES];
     this.roomStore = options.roomStore ?? createRoomStore();
+    this.moduleStore = options.moduleStore ?? null;
     this.dieCutStore = options.dieCutStore ?? null;
     this.onDieCutBoundsChange = options.onDieCutBoundsChange ?? null;
     this.onWallBadgeUpdate = options.onWallBadgeUpdate ?? null;
 
     this.initialState = store.getSnapshot();
     this.currentMaterial = materials.find((material) => material.id === this.initialState.activeMaterial) ?? materials[0];
+    this.zoneMaterialIds = {
+      base: options.zoneMaterials?.base ?? this.currentMaterial.id,
+      upper: options.zoneMaterials?.upper ?? this.currentMaterial.id,
+      stone: options.zoneMaterials?.stone ?? (materials.find((m) => m.category === "stone")?.id ?? this.currentMaterial.id),
+    };
+    this.pageCameraOverride = null;
     this.currentScene = this.initialState.activeCabinet;
     this.currentWall = findSwatch(this.wallSwatches, this.initialState.activeWall);
     this.currentFloor = findSwatch(this.floorSwatches, this.initialState.activeFloor);
@@ -57,6 +65,7 @@ export class CatalogScene {
 
     this.models = new Map();
     this.decorGroups = new Map();
+    this.modulePieces = new Map();
     this.interiorCenter = new THREE.Vector3(0, 1.35, 0);
     this.furnitureSnapZ = 0;
     this.cameraTween = null;
@@ -93,7 +102,9 @@ export class CatalogScene {
     this.cabinetGroup.name = "CabinetGroup";
     this.decorGroup = new THREE.Group();
     this.decorGroup.name = "DecorGroup";
-    this.scene.add(this.environment, this.cabinetGroup, this.decorGroup);
+    this.modularGroup = new THREE.Group();
+    this.modularGroup.name = "ModularGroup";
+    this.scene.add(this.environment, this.cabinetGroup, this.decorGroup, this.modularGroup);
 
     this.viewportClass = this.getViewportClass();
     this.camera = new THREE.PerspectiveCamera(38, host.clientWidth / host.clientHeight, 0.1, 100);
@@ -130,11 +141,32 @@ export class CatalogScene {
       this.controls,
       this.onWallBadgeUpdate,
     );
+    if (this.moduleStore) {
+      this.moduleGizmos = new ModuleGizmoController(
+        this.scene,
+        this.camera,
+        this.renderer.domElement,
+        this.moduleStore,
+        this.roomStore,
+        this.controls,
+        () => this.modulePieces,
+        () => {
+          this.roomStore.selectWall(null);
+        },
+      );
+      this.wallGizmos.shouldIgnoreClick = (event) => Boolean(this.moduleGizmos?.raycastModules(event));
+      this.wallGizmos.onWallSelected = () => {
+        this.moduleStore.selectModule(null);
+      };
+    }
 
     this.applyWall(this.currentWall);
     this.applyFloor(this.currentFloor);
     this.activateCabinet(this.currentScene, false);
     this.syncRoomLayout(this.roomStore.getSnapshot());
+    if (this.moduleStore) {
+      this.syncModulesFromStore();
+    }
 
     this.camera.position.copy(this.getNormalCameraPosition());
     this.controls.target.copy(this.getNormalTarget());
@@ -153,6 +185,11 @@ export class CatalogScene {
     this.unsubscribeRoom = this.roomStore.subscribe((detail) => {
       this.syncRoomLayout(detail.state);
     });
+    this.unsubscribeModules = this.moduleStore
+      ? this.moduleStore.subscribe(() => {
+          this.syncModulesFromStore();
+        })
+      : null;
     this.unsubscribeDieCut = this.dieCutStore
       ? this.dieCutStore.subscribe((detail) => {
           if (detail.reason === "mode") {
@@ -279,8 +316,81 @@ export class CatalogScene {
   }
 
   syncGizmoEnabledState() {
-    if (!this.wallGizmos) return;
-    this.wallGizmos.setEnabled(!this.dieCutMode && !this.compareMode && !this.clientMode);
+    const enabled = !this.dieCutMode && !this.compareMode && !this.clientMode;
+    this.wallGizmos?.setEnabled(enabled);
+    this.moduleGizmos?.setEnabled(enabled);
+    const useModular = Boolean(this.moduleStore) && !this.dieCutMode && !this.compareMode;
+    this.modularGroup.visible = useModular;
+    this.cabinetGroup.visible = !useModular;
+    this.decorGroup.visible = !useModular;
+  }
+
+  resolvePieceMaterials(moduleData) {
+    const findMat = (id, fallback) => this.materials.find((m) => m.id === id) ?? fallback;
+    const ov = moduleData.materialOverrides ?? {};
+    const baseId = ov.base ?? ov.all ?? this.zoneMaterialIds.base;
+    const upperId = ov.upper ?? ov.all ?? this.zoneMaterialIds.upper;
+    const stoneId = ov.stone ?? ov.all ?? this.zoneMaterialIds.stone;
+    return {
+      base: findMat(baseId, this.currentMaterial),
+      upper: findMat(upperId, this.currentMaterial),
+      stone: findMat(stoneId, this.currentMaterial),
+    };
+  }
+
+  syncModulesFromStore() {
+    if (!this.moduleStore) return;
+    const snap = this.moduleStore.getSnapshot();
+    const activeIds = new Set();
+
+    for (const mod of snap.modules) {
+      activeIds.add(mod.id);
+      const resolved = this.resolvePieceMaterials(mod);
+      let piece = this.modulePieces.get(mod.id);
+      if (!piece) {
+        piece = new ModularFurniturePiece(mod, this.assetManager, resolved);
+        this.modulePieces.set(mod.id, piece);
+        this.modularGroup.add(piece.group);
+      } else {
+        piece.syncTransform(mod);
+        piece.applyMaterials(this.assetManager, resolved);
+      }
+    }
+
+    for (const [id, piece] of this.modulePieces) {
+      if (!activeIds.has(id)) {
+        this.modularGroup.remove(piece.group);
+        piece.dispose();
+        this.modulePieces.delete(id);
+      }
+    }
+
+    this.moduleGizmos?.updateSelectionHighlight();
+    this.invalidateShadows();
+  }
+
+  setZoneMaterial(zone, materialId) {
+    if (zone === "all") {
+      this.zoneMaterialIds.base = materialId;
+      this.zoneMaterialIds.upper = materialId;
+    } else if (zone === "base" || zone === "upper" || zone === "stone") {
+      this.zoneMaterialIds[zone] = materialId;
+    }
+    this.syncModulesFromStore();
+  }
+
+  focusCameraOnPage(page, animate = true) {
+    if (page?.camera) {
+      this.pageCameraOverride = {
+        position: new THREE.Vector3(...page.camera.position),
+        target: new THREE.Vector3(...page.camera.target),
+      };
+    } else {
+      this.pageCameraOverride = null;
+    }
+    if (!this.dieCutMode && !this.compareMode) {
+      this.startCameraTween(animate);
+    }
   }
 
   getModel(kind, role) {
@@ -464,6 +574,12 @@ export class CatalogScene {
   }
 
   getNormalCameraPosition() {
+    if (this.pageCameraOverride) {
+      const base = this.pageCameraOverride.position.clone();
+      if (this.viewportClass === "portrait") base.multiplyScalar(1.24);
+      else if (this.viewportClass === "compact") base.multiplyScalar(1.1);
+      return base;
+    }
     const zShift = this.furnitureSnapZ * 0.65;
     if (this.viewportClass === "portrait") return new THREE.Vector3(9.4, 6.8, 12.6 + zShift);
     if (this.viewportClass === "compact") return new THREE.Vector3(8.3, 6.0, 10.8 + zShift);
@@ -471,6 +587,9 @@ export class CatalogScene {
   }
 
   getNormalTarget() {
+    if (this.pageCameraOverride) {
+      return this.pageCameraOverride.target.clone();
+    }
     return new THREE.Vector3(-0.2, 1.38, this.furnitureSnapZ * 0.85);
   }
 
@@ -616,6 +735,28 @@ export class CatalogScene {
     }
   }
 
+  async exportCatalogTearSheet(pageMeta, legendItems) {
+    if (this.exporting) return false;
+    this.exporting = true;
+    const prevWallGizmo = this.wallGizmos ? this.wallGizmos.root.visible : false;
+    const prevModGizmo = this.moduleGizmos ? this.moduleGizmos.selectionBox.visible : false;
+    if (this.wallGizmos) this.wallGizmos.root.visible = false;
+    if (this.moduleGizmos) this.moduleGizmos.selectionBox.visible = false;
+    try {
+      const blob = await renderCatalogTearSheet(this.renderer, this.scene, this.camera, pageMeta, legendItems);
+      downloadSnapshot(blob, `Atelier-Catalog-Trang-${pageMeta?.number ?? "01"}.png`);
+      return true;
+    } finally {
+      if (this.wallGizmos) this.wallGizmos.root.visible = prevWallGizmo;
+      if (this.moduleGizmos) this.moduleGizmos.selectionBox.visible = prevModGizmo;
+      this.exporting = false;
+      this.renderer.setRenderTarget(null);
+      if (!this.dieCutMode) {
+        this.renderer.render(this.scene, this.camera);
+      }
+    }
+  }
+
   async exportImage(materialCode) {
     if (this.exporting) return false;
     this.exporting = true;
@@ -734,9 +875,11 @@ export class CatalogScene {
     this.resizeObserver.disconnect();
     this.unsubscribe();
     this.unsubscribeRoom?.();
+    this.unsubscribeModules?.();
     this.unsubscribeDieCut?.();
     this.controls.dispose();
     this.wallGizmos?.dispose();
+    this.moduleGizmos?.dispose();
     this.dieCutCompositor?.dispose();
     this.roomManager?.dispose();
     disposeSceneResources(this.scene);
